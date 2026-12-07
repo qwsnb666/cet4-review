@@ -29,6 +29,8 @@
         <strong id="countdownValue">--</strong>
         <span class="countdown__day" id="countdownDay">第 1/5 天</span>
       </div>
+      <button class="icon-btn" id="btnStats" type="button" title="统计（快捷键 T）" aria-label="统计">📊</button>
+      <button class="icon-btn" id="btnExport" type="button" title="导出弱词（快捷键 E）" aria-label="导出弱词">⤓</button>
       <button class="icon-btn" id="btnTheme" type="button" title="切换深色 / 浅色（快捷键 D）" aria-label="切换主题">
         <span id="themeIcon">🌙</span>
       </button>
@@ -47,6 +49,10 @@
           <span class="stat__hint" id="todayHint">0 / 120 词</span>
         </div>
         <div class="ring" id="ring">
+          <svg class="ring__svg" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+            <circle class="ring__track" cx="60" cy="60" r="52"></circle>
+            <circle class="ring__arc" id="ringArc" cx="60" cy="60" r="52" pathLength="100"></circle>
+          </svg>
           <div class="ring__inner">
             <strong id="ringNum">0</strong>
             <span>词</span>
@@ -88,6 +94,12 @@
       </section>
 
       <section class="stat">
+        <h2 class="stat__title">练习方式</h2>
+        <div class="seg" id="segPractice">
+          <button type="button" data-practice="card" class="seg__btn is-active">刷卡</button>
+          <button type="button" data-practice="spell" class="seg__btn">拼写</button>
+        </div>
+
         <h2 class="stat__title">板块</h2>
         <div class="seg" id="segSection" role="tablist">
           <button type="button" data-section="all" class="seg__btn is-active" role="tab">混合</button>
@@ -167,14 +179,19 @@
                 <span class="back__ipa" id="backIpa">—</span>
               </header>
               <div class="back__scroll" id="backScroll">
-                <div class="meanings" id="meanings"></div>
-                <button class="reveal" id="revealBtn" type="button" hidden>轻点显示释义</button>
-                <p class="back__meta" id="backMeta"></p>
+                <!-- back__body：auto 上下外边距让短释义垂直居中，长释义溢出时 auto 归零、仍可滚动 -->
+                <div class="back__body">
+                  <div class="meanings" id="meanings"></div>
+                  <button class="reveal" id="revealBtn" type="button" hidden>轻点显示释义</button>
+                  <p class="back__meta" id="backMeta"></p>
+                </div>
               </div>
             </article>
 
           </div>
         </div>
+        <!-- 预模糊层：模糊半径恒定，只做 opacity 交叉淡入（不做逐帧 filter 动画） -->
+        <div class="card-ghost" id="cardGhost" aria-hidden="true"></div>
       </div>
 
       <div class="actions">
@@ -187,15 +204,47 @@
         <button class="mark mark--known" type="button" data-mark="1">
           <span class="mark__key">1</span><span class="mark__txt">认识</span>
         </button>
+        <!-- 独立按钮（经理补单）：与三档标记同规格，改名「返回上一词」；快捷键 ← / Z -->
+        <button class="mark mark--back" id="btnBack" type="button" title="返回上一词（快捷键 ← / Z）">
+          <span class="mark__key">←</span><span class="mark__txt">返回上一词</span>
+        </button>
+      </div>
+
+      <!-- ───────────── 拼写模式（二期） ───────────── -->
+      <div class="spell" id="spell" hidden>
+        <div class="spell__head">
+          <span class="chip chip--pos" id="spellPos">—</span>
+          <span class="chip" id="spellRank">#—</span>
+          <span class="chip" id="spellSection">—</span>
+          <span class="chip chip--ghost" id="spellProgress">无待放行</span>
+        </div>
+
+        <p class="spell__kicker">看中文释义，拼出英文单词</p>
+        <div class="spell__meaning" id="spellMeaning"></div>
+        <p class="spell__ipa" id="spellIpa"></p>
+
+        <!-- 字母格：逐字母即时着色（对=绿 / 错=红 / 未填=灰） -->
+        <div class="spell__boxes" id="spellBoxes" aria-hidden="true"></div>
+        <input class="spell__input" id="spellInput" type="text" inputmode="latin"
+               autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+               enterkeyhint="done" aria-label="输入英文单词" placeholder="在这里输入">
+        <p class="spell__msg" id="spellMsg" role="status" aria-live="polite"></p>
+
+        <div class="spell__actions">
+          <button class="pill-btn" id="spellSubmit" type="button">提交</button>
+          <button class="mark mark--back" id="btnBackSpell" type="button" title="返回上一词（快捷键 ← / Z）">
+            <span class="mark__key">←</span><span class="mark__txt">返回上一词</span>
+          </button>
+        </div>
+        <p class="spell__note">拼错的词按引擎队列在 3–5 抽内再次出现，出现后必须继续拼写、拼对才放行；差 1 个字母会先提示「接近了」，第二次才判错。手机上用键盘右下角的确认键即可提交。</p>
       </div>
 
       <div class="hints">
         <span><kbd>空格</kbd> 翻卡</span>
         <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 标记并下一张</span>
         <span><kbd>→</kbd> 跳过</span>
-        <span><kbd>←</kbd> 撤销</span>
         <span><kbd>V</kbd> 释义显隐</span>
-        <button class="linkbtn" id="btnUndo" type="button">撤销上一次</button>
+        <span><kbd>←</kbd> 返回上一词</span>
       </div>
 
       <div class="empty" id="empty" hidden>
@@ -221,21 +270,25 @@
         <dt><kbd>空格</kbd></dt><dd>翻卡（先想后翻）</dd>
         <dt><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></dt><dd>认识 / 模糊 / 忘了，标记后自动下一张</dd>
         <dt><kbd>→</kbd> · <kbd>N</kbd></dt><dd>跳过当前词（不计标记）</dd>
-        <dt><kbd>←</kbd> · <kbd>Z</kbd></dt><dd>撤销上一次标记</dd>
+        <dt><kbd>←</kbd> · <kbd>Z</kbd></dt><dd>返回上一词（撤回上一次标记，等同「返回上一词」按钮）</dd>
         <dt><kbd>S</kbd></dt><dd>朗读当前词（英音）</dd>
         <dt><kbd>U</kbd> / <kbd>M</kbd></dt><dd>英音 / 美音朗读</dd>
         <dt><kbd>V</kbd></dt><dd>显示 / 遮挡释义</dd>
         <dt><kbd>W</kbd></dt><dd>切换弱词专练</dd>
         <dt><kbd>D</kbd></dt><dd>切换深色 / 浅色</dd>
+        <dt><kbd>T</kbd></dt><dd>统计</dd>
+        <dt><kbd>E</kbd></dt><dd>导出弱词</dd>
         <dt><kbd>H</kbd> · <kbd>?</kbd></dt><dd>本说明</dd>
       </dl>
       <div class="dlg__notes">
         <h3>抽词逻辑</h3>
-        <p>默认加权随机：句频打底 <code>1/(1+freq/100)</code>，标记倍数「认识 ×0.3 / 新词 ×1.0 / 模糊 ×2.0 / 忘了 ×4.0」，再叠加抽次冷却（1 抽内不连抽）。标「忘了」的词会在 3–8 抽内强制复现；连续模糊 2 次进弱词池，连续认识 3 次且间隔够长才出池。全部数值写在 <code>js/config.js</code> 的 <code>WEIGHTS</code> 对象里（按 GLM 算法审定表落）。</p>
+        <p>默认加权随机：句频打底 <code>1/(1+freq/100)</code>，标记倍数「认识 ×0.3 / 新词 ×1.0 / 模糊 ×2.0 / 忘了 ×4.0」，再叠加抽次冷却（1 抽内不连抽）。标「忘了」的词会在 3–5 抽内强制复现；模糊词的 8–12 抽复现到期必现；连续模糊 2 次进弱词池，连续认识 3 次且间隔够长才出池。全部数值写在 <code>js/config.js</code> 的 <code>WEIGHTS</code> 对象里（按 GLM 算法审定表落）。</p>
+        <h3>拼写模式（二期）</h3>
+        <p>看中文释义拼英文，逐字母即时着色。拼错按上面同一套标记口径记「忘了」（进弱词池、走强制复现），<strong>不自创任何权重数值</strong>；拼对的词记「认识」。拼错词的再出现由引擎队列决定（3–5 抽内必现），出现后必须继续拼写、拼对才放行；差 1 个字母先提示「接近了」，第二次才判错。手机键盘已关闭自动大写 / 自动纠错 / 拼写检查，确认键可直接提交。</p>
         <h3>5 天冲刺</h3>
         <p>每日新词/复习上限按 D1–D5 配比显示在左侧「今日计划」；复习超上限后复习词权重自动减半，保证新词摄入。</p>
         <h3>进度</h3>
-        <p>标记记录、今日统计、设置都保存在浏览器 localStorage（键 <code id="dlgKey">cet4-v2::state::v1</code>），断网、关页面都不丢。清站点数据会清空进度。</p>
+        <p>标记记录、今日统计、设置都保存在浏览器 localStorage（键 <code id="dlgKey">cet4-v2::state::v1</code>），断网、关页面都不丢。清站点数据会清空进度。数据结构带版本号 <code>v</code>，二期新增字段走迁移逻辑，一期存档无损升级。进度按词库包分键存放（当前包 <code>cet4</code> 沿用上面的键；后续词库包用 <code>…::pack:&lt;包 id&gt;</code>）。存档异常时不会覆盖原档，原串会先备份到 <code>&lt;键&gt;_bak</code>。</p>
         <div class="dlg__danger">
           <button class="pill-btn pill-btn--ghost" id="btnReset" type="button">清空全部进度</button>
           <span>点了还要再确认一次。</span>
@@ -243,6 +296,34 @@
       </div>
     </div>
     <menu class="dlg__foot"><button class="pill-btn" value="close">知道了</button></menu>
+  </form>
+</dialog>
+
+<!-- 统计（二期） -->
+<dialog class="dlg dlg--wide" id="statsDlg">
+  <form method="dialog" class="dlg__body">
+    <h2>统计</h2>
+    <div class="dlg__scroll" id="statsBody"></div>
+    <menu class="dlg__foot"><button class="pill-btn" value="close">关闭</button></menu>
+  </form>
+</dialog>
+
+<!-- 弱词导出（二期） -->
+<dialog class="dlg" id="exportDlg">
+  <form method="dialog" class="dlg__body">
+    <h2>导出弱词</h2>
+    <div class="dlg__scroll">
+      <p class="exp__lead" id="expLead">—</p>
+      <div class="exp__formats">
+        <button class="pill-btn" type="button" data-fmt="txt">下载 .txt</button>
+        <button class="pill-btn" type="button" data-fmt="csv">下载 .csv</button>
+        <button class="pill-btn" type="button" data-fmt="tsv">下载 Anki .tsv</button>
+      </div>
+      <p class="exp__hint">三种格式内容一致：单词 / 音标 / 释义 / 标记档位；顽固词（累计判错 ≥3）单独分组置顶。文件名带当天日期。TSV 用制表符分隔、UTF-8、带 <code>#separator:Tab</code> 文件头，可直接被 Anki 导入。</p>
+      <label class="exp__previewlabel" for="expPreview">前 8 行预览</label>
+      <textarea class="exp__preview" id="expPreview" readonly rows="8" spellcheck="false"></textarea>
+    </div>
+    <menu class="dlg__foot"><button class="pill-btn" value="close">关闭</button></menu>
   </form>
 </dialog>
 
