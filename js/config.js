@@ -66,16 +66,17 @@
     capMult: 10,   // 相对全库基础权重均值的倍数，防爆仓
 
     // ---- 忘了词强制复现 ----
+    // TASK-014（GLM 审定）：窗口由 [3,8] 收紧为 [3,5]，区间取值中位数约 4，防短期记忆污染。
     forceReplay: {
       windowMin: 3,     // 最早第 3 抽
-      windowMax: 8,     // 最晚第 8 抽
+      windowMax: 5,     // 最晚第 5 抽（原 8）
       forgetBoost: 1.5, // 强制复现仍忘 → 权重再乘 1.5
       maxStreak: 3      // 连续 3 次强制复现仍忘 → 进弱词专练池
     },
 
     // ---- 梯度间隔（答对走阶梯 / 答错回起点），单位：抽次 ----
     intervalLadder: {
-      forgetFirst: [3, 8],      // 忘了后首次复现
+      forgetFirst: [3, 5],      // 忘了后首次复现（TASK-014 由 [3,8] 收紧）
       forgetToVague: [10, 15],  // 忘了 → 模糊后的复现（审定表 §2 表格）
       vagueStreak: [8, 12],     // 连续模糊
       vagueToKnown: [40, 60],   // 模糊 → 认识后回访

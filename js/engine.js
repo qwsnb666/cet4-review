@@ -25,7 +25,10 @@
   var MARKS = { UNSEEN: 0, KNOWN: 1, FUZZY: 2, UNKNOWN: 3 };
   var MARK_KEY = { 0: '新词', 1: '认识', 2: '模糊', 3: '忘了' };
   var QUEUE_CAP = 400;          // 队列上限（防存档膨胀；保留 due 最近的票）
-  var SOFT_QUEUE_PROB = 0.6;    // 软预约到期后被优先抽中的概率（调度启发式，非权重数值）
+  // TASK-014：模糊来源的软预约改为到期确定性必现（见 pickWord 第 2 步）；
+  // 认识来源的巩固票仍按概率抽，避免队列垄断出词。0.6 为原值。
+  var SOFT_QUEUE_PROB = 0.6;
+  var FORCE_STREAK_CAP = 10;    // 护栏：连续 force 复现超过 10 张 → 插 1 张加权随机词
 
   /* ------------------------------------------------------------------ 随机 */
 
@@ -78,6 +81,7 @@
       createdAt: t,
       updatedAt: t,
       drawIndex: 0,       // 每标记一张卡 +1；decay / 复现间隔都以它为单位
+      forceStreak: 0,     // 连续命中 force 票的次数（护栏用，>FORCE_STREAK_CAP 时插一张随机词）
       words: {},          // word -> { s, m, k, kStart, fz, fb, pool, last, t }
       queue: [],          // [{ w, due, kind:'force'|'soft', m }]
       daily: {},          // 'YYYY-MM-DD' -> { draws, known, fuzzy, unknown, newWords, reviewWords, ms }
@@ -214,23 +218,45 @@
     var poolSet = Object.create(null);
     for (var i = 0; i < pool.length; i++) poolSet[pool[i]] = 1;
 
-    // 1) 「忘了」强制复现：3–8 抽内必现（硬保证，优先于一切）
+    // 1) 「忘了」强制复现：窗口内必现（硬保证，优先于一切）
     var force = dueTickets(state, drawIndex, poolSet, 'force');
     if (force.length) {
-      var ft = pickAmong(force, rng, 3);
-      takeTicket(state, ft);
-      return ft.w;
+      // 护栏（TASK-014）：连续 force 复现超过 10 张 → 本抽强制插 1 张加权随机词，
+      // force 票**不消耗**（下一抽回到 force 队列），避免连续复现把节奏锁死。
+      if ((state.forceStreak || 0) > FORCE_STREAK_CAP) {
+        state.forceStreak = 0;
+      } else {
+        var ft = pickAmong(force, rng, 3);
+        takeTicket(state, ft);
+        state.forceStreak = (state.forceStreak || 0) + 1;
+        return ft.w;
+      }
     }
 
-    // 2) 梯度间隔软预约：到期后按概率优先出现，兼顾随机性
+    // 2) 梯度间隔软预约（TASK-014）
+    //    模糊来源的 soft 票（8–12 抽窗口）到期**确定性必现**——治 SOFT_QUEUE_PROB=0.6
+    //    导致「到期也可能不出现」的根因；
+    //    认识来源的巩固票（vagueToKnown / knownStreak）仍按概率抽，
+    //    否则队列会垄断出词，3000 抽只碰得到 47 个词（实测），覆盖崩盘。
     var soft = dueTickets(state, drawIndex, poolSet, 'soft');
-    if (soft.length && rng() < SOFT_QUEUE_PROB) {
-      var st = pickAmong(soft, rng, 3);
-      takeTicket(state, st);
-      return st.w;
+    if (soft.length) {
+      var fuzzyDue = soft.filter(function (t) { return t.m === MARKS.FUZZY; });
+      if (fuzzyDue.length) {
+        var fz = pickAmong(fuzzyDue, rng, 3);
+        takeTicket(state, fz);
+        state.forceStreak = 0;
+        return fz.w;
+      }
+      if (rng() < SOFT_QUEUE_PROB) {
+        var st = pickAmong(soft, rng, 3);
+        takeTicket(state, st);
+        state.forceStreak = 0;
+        return st.w;
+      }
     }
 
     // 3) 加权随机（每次重算；跳过当前词避免原地重抽）
+    state.forceStreak = 0;
     var candidates = pool;
     if (c.avoid && pool.length > 1) {
       candidates = pool.filter(function (w) { return w !== c.avoid; });
@@ -264,6 +290,32 @@
       state.queue = state.queue.slice(0, QUEUE_CAP);
     }
     void cfg;
+  }
+
+  /* ---- TASK-014：标「认识」只退出短期队列，不清引擎 soft 票 ---- */
+
+  /** 只删该词的 force 票（短期强制复现），soft 票一律保留 */
+  function dropForceTickets(state, word) {
+    state.queue = state.queue.filter(function (t) {
+      return !(t.w === word && t.kind === 'force');
+    });
+  }
+
+  function softTicketOf(state, word) {
+    for (var i = 0; i < state.queue.length; i++) {
+      if (state.queue[i].w === word && state.queue[i].kind === 'soft') return state.queue[i];
+    }
+    return null;
+  }
+
+  /** 追加一张 soft 票（不删任何已有票），并做队列上限裁剪 */
+  function pushSoftTicket(state, word, range, mark, rng) {
+    var gap = pickRange(rng, range);
+    state.queue.push({ w: word, due: state.drawIndex + gap, kind: 'soft', m: mark });
+    if (state.queue.length > QUEUE_CAP) {
+      state.queue.sort(function (a, b) { return a.due - b.due; });
+      state.queue = state.queue.slice(0, QUEUE_CAP);
+    }
   }
 
   /**
@@ -309,15 +361,29 @@
       rec.fb = 0;
 
       var spaced = drawIndex - (rec.kStart >= 0 ? rec.kStart : drawIndex);
-      if (rec.pool && rec.k >= (weak.exitStreak || 3) && spaced >= (weak.exitMinInterval || 30)) {
+      var exiting = rec.pool && rec.k >= (weak.exitStreak || 3) && spaced >= (weak.exitMinInterval || 30);
+      if (exiting) {
         // 连续 3 次认识且间隔够长 → 出池，并保留一次确认性回访
         rec.pool = false;
-        schedule(state, word, 'soft', L.vagueToKnown || [40, 60], mark, rng, cfg);
-      } else if (prevMark === MARKS.KNOWN) {
-        schedule(state, word, 'soft', L.knownStreak || [80, 120], mark, rng, cfg);
-      } else {
-        schedule(state, word, 'soft', L.vagueToKnown || [40, 60], mark, rng, cfg);
       }
+
+      // TASK-014：标认识只退出短期队列（删 force 票），**不清引擎 soft 票**
+      dropForceTickets(state, word);
+      var range = (!exiting && prevMark === MARKS.KNOWN)
+        ? (L.knownStreak || [80, 120])
+        : (L.vagueToKnown || [40, 60]);
+      var existing = softTicketOf(state, word);
+      if (!existing) {
+        // 没有 soft 票 → 按阶梯补一张（保证 vagueToKnown 确认性回访 / knownStreak 巩固）
+        pushSoftTicket(state, word, range, mark, rng);
+      } else if (exiting) {
+        // 出池时把这张已有 soft 票的到期日改写为确认回访窗口：
+        // 票不删、不新增（避免同一个词出现两张票导致 10 抽内弹两次），
+        // 但必须落在 vagueToKnown 窗口里，否则「出池后确认性回访」会丢。
+        existing.due = drawIndex + pickRange(rng, L.vagueToKnown || [40, 60]);
+        existing.m = mark;
+      }
+      // 非出池且已有 soft 票：原样保留（这就是「不清 soft 票」）
     } else if (mark === MARKS.FUZZY) {
       rec.k = 0;
       rec.fz = (rec.fz || 0) + 1;
@@ -465,6 +531,7 @@
     st.createdAt = Number(raw.createdAt) || base.createdAt;
     st.updatedAt = Number(raw.updatedAt) || base.updatedAt;
     st.drawIndex = Math.max(0, Number(raw.drawIndex) || 0);
+    st.forceStreak = Math.max(0, Math.floor(Number(raw.forceStreak) || 0));
     st.words = raw.words && typeof raw.words === 'object' ? raw.words : {};
 
     for (var k in st.words) {
