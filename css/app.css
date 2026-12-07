@@ -145,6 +145,14 @@
   --duration-slow: 500ms;
   --press-scale: 0.98;
 
+  /* 二期：单卡循环时长。离场 + 入场 ≤ 200ms（80 + 120）、翻卡 320–380ms（360）。
+     ui.js 用 getComputedStyle 读同名变量，JS 定时器与 CSS 过渡同源，不会各写一份。 */
+  --card-leave: 80ms;
+  --card-enter: 120ms;
+  --card-flip: 360ms;
+  /* 动态模糊：预模糊层的恒定模糊半径（只做 opacity 淡入淡出，不做逐帧 filter 动画） */
+  --motion-blur: 6px;
+
   /* 控件高度（tokens.json：control-md 36 / control-lg 44 / row 44） */
   --control-height: 44px;
   --control-height-compact: 36px;
@@ -328,18 +336,24 @@ button {
 
 .brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 
-/* 应用图标：苹果式圆角方块（约 22.5% 圆角比例） */
+/* 应用图标：苹果式圆角方块（约 22.5% 圆角比例）
+   二期修正：原 inline-grid 会把文本节点「CET」与 <span>4</span> 拆成两个网格项上下堆叠，
+   角标掉行；vertical-align 在 grid 容器里也不生效。改为 inline-flex + align-self 上标。 */
 .brand__mark {
   flex: none;
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
   width: 44px;
   height: 44px;
   border-radius: 10px;
   font-family: var(--font-rounded);
   font-weight: 600;
   font-size: 14px;
+  line-height: 1;
   letter-spacing: -0.02em;
+  white-space: nowrap;
   color: #fff;
   background: linear-gradient(180deg, #2f9bff, var(--accent) 52%, #0066d6);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.35);
@@ -347,7 +361,9 @@ button {
 
 .brand__mark span {
   font-size: 10px;
-  vertical-align: super;
+  line-height: 1;
+  align-self: flex-start;
+  margin-top: 10px;
   opacity: 0.9;
 }
 
@@ -435,18 +451,25 @@ button {
 
 /* ─────────────────────────────── 左侧面板 ─────────────────────────── */
 
+/* 二期：面板自身比视口高时，sticky 救不了「设置够不着」。
+   紧凑化（间距/环径/kv 密度）之外，再给面板自身一个内部滚动兜底，
+   保证任何视口高度下设置项都够得着，且不需要滚整页。 */
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
   position: sticky;
   top: 88px;
+  max-height: calc(100vh - 104px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 /* 苹果「分组卡片」：白底 + 大圆角 + hairline */
 .stat {
-  padding: var(--space-5);
+  padding: var(--space-4);
   border-radius: var(--radius-xl);
   background: var(--bg-surface);
   box-shadow: inset 0 0 0 var(--hairline) var(--separator), var(--shadow-card);
@@ -470,7 +493,7 @@ button {
   font-variant-numeric: tabular-nums;
 }
 .stat__title {
-  margin: var(--space-5) 0 var(--space-2);
+  margin: var(--space-4) 0 6px;
   font-size: var(--text-caption1);
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -478,44 +501,69 @@ button {
 }
 .stat__title:first-child { margin-top: 0; }
 
-/* 进度环：单色蓝环 + 轨道 */
+/* 进度环：SVG circle + round linecap。
+   二期修正：原 conic-gradient 背景不可插值，transition 实际不生效（进度跳变），
+   低进度时还是一块方形蓝片。改 SVG 后 stroke-dashoffset 可过渡，圆头也回来了。 */
 .ring {
   --p: 0;
   position: relative;
-  width: 124px;
-  height: 124px;
-  margin: var(--space-4) auto var(--space-3);
-  border-radius: 50%;
+  width: 104px;
+  height: 104px;
+  margin: var(--space-3) auto;
   display: grid;
   place-items: center;
-  background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--fill-3) 0);
-  transition: background var(--duration-slow) var(--ease-out);
 }
+.ring__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);   /* 12 点钟方向起笔 */
+  overflow: visible;
+}
+.ring__track,
+.ring__arc {
+  fill: none;
+  stroke-width: 9;
+}
+.ring__track { stroke: var(--fill-3); }
+.ring__arc {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 100;         /* pathLength="100" → 100 单位 = 整圈 */
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset var(--duration-slow) var(--ease-out),
+    opacity var(--duration-fast) linear;
+}
+/* 进度为 0 时圆头会画出一个孤零零的圆点，直接隐藏 */
+.ring.is-empty .ring__arc { opacity: 0; }
 .ring__inner {
-  width: 100px;
-  height: 100px;
+  position: relative;
+  width: 82px;
+  height: 82px;
   border-radius: 50%;
   display: flex;
   align-items: baseline;
   justify-content: center;
   gap: 2px;
-  background: var(--bg-surface);
 }
 .ring__inner strong {
   font-family: var(--font-rounded);
-  font-size: var(--text-title1);
+  font-size: var(--text-title2);
   font-weight: 600;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 .ring__inner span { font-size: var(--text-caption1); color: var(--label-2); }
 
-.markbar { display: flex; gap: 3px; height: 6px; margin: 2px 0 var(--space-3); }
+.markbar { display: flex; gap: 3px; height: 6px; margin: 2px 0 10px; }
 .markbar__seg {
   flex: 1 1 0;
   min-width: 0;
   border-radius: var(--radius-full);
-  transition: flex-grow var(--duration-slow) var(--ease-out);
+  /* 二期：flex-grow 是布局属性，逐帧过渡会触发 layout。改为不过渡（瞬时更新），
+     把动态观感交给进度环，标记条只做静态比例。 */
+  transition: none;
 }
 .markbar__seg--known { background: var(--state-known); }
 .markbar__seg--fuzzy { background: var(--state-fuzzy); }
@@ -539,30 +587,42 @@ button {
 .dot--fuzzy { background: var(--state-fuzzy); }
 .dot--unknown { background: var(--state-unknown); }
 
-.stat--compact { padding: var(--space-1) var(--space-5); }
+/* 二期紧凑化：原「掌握率 / 已学 / 弱词 / 用时」四行占 4×(11+11+1)px，
+   改成两列网格后省掉一半高度；「今日计划」跨满两列保留可读性。 */
+.stat--compact {
+  padding: var(--space-2) var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-4);
+}
 .kv {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-4);
-  padding: 11px 0;
+  gap: var(--space-2);
+  padding: 8px 0;
   border-bottom: var(--hairline) solid var(--separator);
-  font-size: var(--text-footnote);
+  font-size: var(--text-caption1);
   color: var(--label-2);
+  min-width: 0;
 }
+.kv:nth-last-child(2) { border-bottom: 0; }
 .kv:last-child { border-bottom: 0; }
+.kv--plan { grid-column: 1 / -1; }
 .kv strong {
-  font-size: var(--text-footnote);
+  font-size: var(--text-caption1);
   font-weight: 600;
   color: var(--label);
   font-variant-numeric: tabular-nums;
   text-align: right;
+  white-space: nowrap;
 }
 .kv--plan strong {
   font-size: var(--text-caption1);
   font-weight: 500;
   color: var(--accent-text);
   line-height: 1.45;
+  white-space: normal;
 }
 
 /* ── 分段控件（iOS Segmented Control：灰轨道 + 白色滑块） ─────────── */
@@ -604,7 +664,7 @@ button {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-top: var(--space-3);
+  margin-top: 10px;
   cursor: pointer;
   user-select: none;
   font-size: var(--text-footnote);
@@ -639,8 +699,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: var(--space-4);
-  padding-top: var(--space-3);
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: var(--hairline) solid var(--separator);
   font-size: var(--text-caption1);
   color: var(--label-2);
@@ -679,13 +739,16 @@ button {
 
 /* ── 卡片（20px 大圆角 + hairline + 克制阴影） ───────────────────── */
 .card-wrap {
+  position: relative;
   perspective: 1800px;
   width: 100%;
   min-width: 0;
-  transition: opacity var(--duration-fast) var(--ease-default),
-    transform var(--duration-fast) var(--ease-default);
+  /* 离场只动 opacity / transform（合成器属性），时长走 --card-leave */
+  transition: opacity var(--card-leave) var(--ease-default),
+    transform var(--card-leave) var(--ease-default);
+  will-change: transform, opacity;
 }
-.card-wrap.is-leaving { opacity: 0; transform: translateY(-8px) scale(0.994); }
+.card-wrap.is-leaving { opacity: 0; transform: translateY(-6px) scale(0.994); }
 
 .flip {
   position: relative;
@@ -697,10 +760,13 @@ button {
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
-  transition: transform var(--duration-slow) var(--ease-out);
+  transition: transform var(--card-flip) var(--ease-out);
   will-change: transform;
 }
 .flip.is-flipped .flip__inner { transform: rotateY(180deg); }
+/* 换卡时新卡必须直接是正面：若带着上一张的 180° 过渡回正，
+   新卡会在入场动画里原地转一圈（原来 500ms、现在 360ms），把单卡周期拖长。 */
+.flip.is-snapping .flip__inner { transition: none; }
 
 .face {
   position: absolute;
@@ -846,7 +912,19 @@ button {
   overscroll-behavior: contain;
   padding: var(--space-4) 2px var(--space-2);
   scrollbar-gutter: stable;
+  /* 二期：背面内容垂直居中。flex 列 + auto 上下外边距：
+     内容短时居中消掉下半截空白，内容长时 auto 归零、仍从顶部开始可滚动。 */
+  display: flex;
+  flex-direction: column;
 }
+.back__body {
+  margin-top: auto;
+  margin-bottom: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.back__body .back__meta { margin-top: var(--space-2); }
 
 .meanings { display: flex; flex-direction: column; gap: var(--space-3); }
 .meanings.is-concealed { filter: blur(9px); opacity: 0.4; user-select: none; pointer-events: none; }
@@ -928,11 +1006,46 @@ button {
   line-height: 1.5;
 }
 
+/* ── 动态模糊：预模糊层交叉淡入 ───────────────────────────────────
+   做法：一张盖在卡片上的 backdrop-filter 层，模糊半径恒定（--motion-blur），
+   动画只改 opacity —— 没有任何逐帧 filter 数值动画，合成器可直接处理。
+   平时 display:none（不占 backdrop-filter 层数），只在切卡 / 翻卡 / 弹层的
+   短过渡内出现；opacity 峰值出现在运动速度最快的中段。 */
+.card-ghost {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-xl);
+  background: rgba(255, 255, 255, 0.02);
+  -webkit-backdrop-filter: blur(var(--motion-blur)) saturate(130%);
+  backdrop-filter: blur(var(--motion-blur)) saturate(130%);
+  opacity: 0;
+  pointer-events: none;
+  display: none;
+  will-change: opacity;
+}
+[data-theme="dark"] .card-ghost { background: rgba(255, 255, 255, 0.02); }
+
+.card-wrap.is-leaving .card-ghost {
+  display: block;
+  animation: ghostIn var(--card-leave) linear both;
+}
+.card-wrap.is-entering .card-ghost {
+  display: block;
+  animation: ghostOut var(--card-enter) var(--ease-out) both;
+}
+.card-wrap.is-flipping .card-ghost {
+  display: block;
+  animation: ghostPulse var(--card-flip) var(--ease-in-out) both;
+}
+@keyframes ghostIn { from { opacity: 0; } to { opacity: 0.9; } }
+@keyframes ghostOut { from { opacity: 0.9; } to { opacity: 0; } }
+@keyframes ghostPulse { 0% { opacity: 0; } 45% { opacity: 0.85; } 100% { opacity: 0; } }
+
 /* ─────────────────────────────── 操作区 ───────────────────────────── */
 
 .actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
@@ -957,6 +1070,21 @@ button {
 .mark--fuzzy { background: var(--state-fuzzy-tint); color: var(--state-fuzzy-text); }
 .mark--unknown { background: var(--state-unknown-tint); color: var(--state-unknown-text); }
 
+/* 「返回上一词」：与三档标记同规格（同一 .mark 骨架），中性灰底，不占彩色语义 */
+.mark--back { background: var(--fill-3); color: var(--label); }
+.mark--back .mark__txt { white-space: nowrap; }
+
+/* 二期（审美 ⑤）：深色下 0.16 alpha 的系统色叠在纯黑上会发脏（棕橄榄 / 暗红）。
+   按 HIG 深色更稳的做法二选一，选「中性填充 + 彩字」：
+   底用 --fill-* 中性灰，文字保留深色档系统色（对比度更高，色块不再浑）。 */
+[data-theme="dark"] .mark--known,
+[data-theme="dark"] .mark--fuzzy,
+[data-theme="dark"] .mark--unknown { background: var(--fill-3); }
+[data-theme="dark"] .mark--known { color: var(--state-known-text); }
+[data-theme="dark"] .mark--fuzzy { color: var(--state-fuzzy-text); }
+[data-theme="dark"] .mark--unknown { color: var(--state-unknown-text); }
+[data-theme="dark"] .mark--back { background: var(--fill-2); color: var(--label); }
+
 .mark__key {
   display: inline-grid;
   place-items: center;
@@ -968,7 +1096,8 @@ button {
   color: currentColor;
   background: rgba(255, 255, 255, 0.55);
 }
-[data-theme="dark"] .mark__key { background: rgba(255, 255, 255, 0.12); }
+/* 深色下键位小方块改为中性实底（原来 rgba(255,255,255,0.12) 叠在脏色上更浑） */
+[data-theme="dark"] .mark__key { background: var(--fill-1); }
 
 .hints {
   display: flex;
@@ -999,6 +1128,9 @@ kbd {
 .linkbtn {
   appearance: none;
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 5px 10px;
   border-radius: var(--radius-full);
   border: 0;
@@ -1074,15 +1206,29 @@ kbd {
   padding: 0;
   border: 0;
   border-radius: var(--radius-xl);
-  background: var(--bg-surface);
+  /* 二期：弹层做成可动毛玻璃（材质常驻，动的只有 opacity / transform） */
+  background: var(--glass-bg-thick);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   color: var(--label);
   box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
+.dlg[open] { animation: dlgIn var(--duration-normal) var(--ease-out) both; }
 .dlg::backdrop {
   background: rgba(0, 0, 0, 0.32);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
+  animation: backdropIn var(--duration-fast) linear both;
+}
+@keyframes dlgIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .dlg { background: var(--bg-surface); }
 }
 .dlg__body { display: flex; flex-direction: column; max-height: min(84vh, 720px); }
 .dlg__body > h2 {
@@ -1170,11 +1316,22 @@ kbd {
   font-weight: 500;
   text-align: center;
   opacity: 0;
+  /* 二期：隐藏时 visibility:hidden，让这层 backdrop-filter 真正不参与合成，
+     页面稳态下只剩顶栏一层毛玻璃。 */
+  visibility: hidden;
   pointer-events: none;
   transition: opacity var(--duration-fast) var(--ease-default),
-    transform var(--duration-normal) var(--ease-out);
+    transform var(--duration-normal) var(--ease-out),
+    visibility 0s linear var(--duration-normal);
 }
-.toast.is-show { opacity: 1; transform: translate(-50%, 0); }
+.toast.is-show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  visibility: visible;
+  transition: opacity var(--duration-fast) var(--ease-default),
+    transform var(--duration-normal) var(--ease-out),
+    visibility 0s linear 0s;
+}
 
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .toast { background: var(--bg-surface); }
@@ -1184,7 +1341,17 @@ kbd {
 
 @media (pointer: coarse) {
   :root { --control-height-compact: 44px; --control-height: 44px; }
-  .seg__btn { min-height: 34px; }
+  /* 手机端第一口径：所有可点按的按钮热区不小于 44px（工单硬边界） */
+  .seg__btn { min-height: 44px; }
+  .pill-btn { min-height: 44px; }
+  .ipa__btn { min-height: 44px; padding: 6px 14px; }
+  .reveal { min-height: 44px; }
+  .switch { min-height: 44px; }
+  /* 二期（UI ⑥）：触屏设备没有键盘，整行键盘提示全部隐藏。
+     手机是最缺垂直空间的一端，这两行白占的地方直接还给它。 */
+  .hints span { display: none; }
+  .linkbtn { margin-left: 0; }
+  .linkbtn kbd { display: none; }
 }
 
 @media (max-width: 980px) {
@@ -1230,7 +1397,9 @@ kbd {
   .back__scroll { padding-top: var(--space-3); }
   .posgroup { grid-template-columns: 46px minmax(0, 1fr); gap: var(--space-2); padding: 10px var(--space-3); }
   .sense { font-size: 15px; }
-  .actions { gap: 6px; }
+  .actions { gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* 390 宽下四个按钮挤一行会把「返回上一词」压到 13px 以下：改为三档标记一行 + 返回上一词独占一行 */
+  .actions .mark--back { grid-column: 1 / -1; }
   .mark { min-height: 52px; font-size: 14px; }
   .hints { gap: 4px var(--space-2); }
   .hints span:nth-child(n + 4) { display: none; }
@@ -1252,11 +1421,9 @@ kbd {
 
 /* ─────────────────────────────── 动效 ─────────────────────────────── */
 
-@keyframes cardIn {
-  from { opacity: 0; transform: translateY(10px) scale(0.994); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-.card-wrap.is-entering .flip { animation: cardIn var(--duration-normal) var(--ease-out) both; }
+/* 入场动画改由 ui.js 用 Web Animations API 播放（element.animate），
+   不再需要「移除 class → void offsetWidth → 加回 class」这种强制同步重排来重启动画。
+   keyframes 只留预模糊层的三条（ghostIn / ghostOut / ghostPulse）。 */
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1268,6 +1435,8 @@ kbd {
     scroll-behavior: auto !important;
   }
   .flip__inner { transition: none; }
+  /* 动态模糊层直接不参与，避免 0.01ms 动画闪一下 */
+  .card-ghost { display: none !important; }
   .mark:active,
   .seg__btn:active,
   .pill-btn:active,
@@ -1281,9 +1450,331 @@ kbd {
 /* 降低透明度偏好：退回不透明材质（HIG / tokens.json 同口径） */
 @media (prefers-reduced-transparency: reduce) {
   .topbar,
-  .toast {
+  .toast,
+  .dlg,
+  .card-ghost {
     background: var(--bg-surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  .card-ghost { display: none !important; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   二期功能（TASK-010）：拼写模式 / 统计 / 弱词导出
+   全部沿用上方 :root 令牌，不新增魔法数值体系。
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* ── 练习方式切换：拼写时收起刷卡元素 ─────────────────────────────── */
+.app[data-practice="spell"] .chips,
+.app[data-practice="spell"] .card-wrap,
+.app[data-practice="spell"] .actions { display: none; }
+.app[data-practice="spell"] .hints span { display: none; }
+.app[data-practice="spell"] .linkbtn { margin-left: 0; }
+
+/* ── 拼写面板 ─────────────────────────────────────────────────────── */
+.spell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: clamp(390px, 54vh, 528px);
+  padding: var(--space-6) clamp(var(--space-4), 3.2vw, var(--space-8));
+  border-radius: var(--radius-xl);
+  background: var(--bg-surface);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator), var(--shadow-card-lg);
+}
+.spell[hidden] { display: none; }
+
+.spell__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.spell__kicker {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-caption1);
+  color: var(--label-2);
+}
+.spell__meaning {
+  width: 100%;
+  max-width: 46ch;
+  text-align: center;
+  font-size: var(--text-title3);
+  line-height: 1.45;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+.spell__meaning .pos {
+  margin-right: 6px;
+  vertical-align: 2px;
+}
+.spell__ipa {
+  margin: 0;
+  font-size: var(--text-footnote);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 字母格：与真实输入框等宽叠放，输入框透明但保留光标与移动端键盘 */
+.spell__boxes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: var(--space-3);
+  max-width: 100%;
+}
+.spell__box {
+  width: 34px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--fill-4);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator);
+  font-family: var(--font-mono);
+  font-size: var(--text-title3);
+  font-weight: 600;
+  color: var(--label);
+  text-transform: none;
+}
+.spell__box.is-ok { background: var(--state-known-tint); color: var(--state-known-text); }
+.spell__box.is-bad { background: var(--state-unknown-tint); color: var(--state-unknown-text); }
+.spell__box.is-cursor { box-shadow: inset 0 0 0 2px var(--accent-ring); }
+
+.spell__input {
+  width: min(100%, 420px);
+  min-height: var(--control-height);
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: var(--hairline) solid var(--separator-strong);
+  background: var(--bg-surface-2);
+  color: var(--label);
+  font-family: var(--font-mono);
+  /* 手机键盘适配（§二）：字号恒不小于 16px，防 iOS 聚焦时自动放大页面 */
+  font-size: max(16px, var(--text-body));
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+.spell__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.spell__msg {
+  min-height: 22px;
+  margin: 0;
+  font-size: var(--text-footnote);
+  font-weight: 500;
+  color: var(--label-2);
+  text-align: center;
+}
+.spell__msg.is-ok { color: var(--state-known-text); }
+.spell__msg.is-near { color: var(--state-fuzzy-text); }
+.spell__msg.is-bad { color: var(--state-unknown-text); }
+
+.spell__actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: var(--space-2); width: 100%; }
+.spell__actions .mark--back { min-height: 44px; padding: 8px var(--space-4); }
+.spell__note {
+  margin: 0;
+  max-width: 44ch;
+  font-size: var(--text-caption1);
+  line-height: 1.5;
+  color: var(--label-3);
+  text-align: center;
+}
+
+/* ── 弹层：宽版 + 可滚动主体 ─────────────────────────────────────── */
+.dlg--wide { width: min(860px, calc(100vw - 32px)); }
+.dlg__scroll {
+  padding: var(--space-4) var(--space-6) var(--space-5);
+  overflow-y: auto;
+  max-height: min(72vh, 640px);
+}
+/* 数据区必须不透明：弹层本身是毛玻璃，透出来的背景色会把热力图/柱状图的
+   档位颜色染偏（看起来像有数据），与「档位=完成量」的核对要求冲突。 */
+.dlg--wide .dlg__scroll,
+#exportDlg .dlg__scroll { background: var(--bg-surface); }
+
+/* ── 统计 ─────────────────────────────────────────────────────────── */
+.st__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.st__card {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator);
+}
+.st__label { font-size: var(--text-caption1); color: var(--label-2); }
+.st__value {
+  margin-top: 2px;
+  font-family: var(--font-rounded);
+  font-size: var(--text-title2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--label);
+}
+.st__sub { font-size: var(--text-caption2); color: var(--label-3); }
+
+.st__block { margin-top: var(--space-5); }
+.st__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  color: var(--label);
+}
+.st__hint { margin: 0 0 var(--space-2); font-size: var(--text-caption1); color: var(--label-2); }
+
+/* 近 5 天每日完成量：柱状（transform: scaleY 只动合成属性） */
+.st__bars {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: end;
+  height: 96px;
+}
+.st__bar { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+.st__bar i {
+  display: block;
+  width: 100%;
+  max-width: 44px;
+  min-height: 2px;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--accent);
+  transform-origin: bottom;
+}
+.st__bar.is-zero i { background: var(--fill-2); }
+.st__bar b { font-size: var(--text-caption1); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--label); }
+.st__bar span { font-size: var(--text-caption2); color: var(--label-3); }
+
+/* 14 天热力图：5 档 */
+.st__heat {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 4px;
+}
+.st__cell {
+  aspect-ratio: 1;
+  border-radius: 5px;
+  background: var(--fill-4);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator);
+}
+.st__cell[data-level="1"] { background: rgba(0, 122, 255, 0.18); }
+.st__cell[data-level="2"] { background: rgba(0, 122, 255, 0.36); }
+.st__cell[data-level="3"] { background: rgba(0, 122, 255, 0.58); }
+.st__cell[data-level="4"] { background: var(--accent); }
+[data-theme="dark"] .st__cell[data-level="1"] { background: rgba(10, 132, 255, 0.22); }
+[data-theme="dark"] .st__cell[data-level="2"] { background: rgba(10, 132, 255, 0.4); }
+[data-theme="dark"] .st__cell[data-level="3"] { background: rgba(10, 132, 255, 0.62); }
+.st__legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-2);
+  font-size: var(--text-caption2);
+  color: var(--label-3);
+}
+.st__legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--fill-4);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator);
+}
+.st__legend i[data-level="1"] { background: rgba(0, 122, 255, 0.18); }
+.st__legend i[data-level="2"] { background: rgba(0, 122, 255, 0.36); }
+.st__legend i[data-level="3"] { background: rgba(0, 122, 255, 0.58); }
+.st__legend i[data-level="4"] { background: var(--accent); }
+
+/* 分板块掌握率 / 弱词变化：横条 */
+.st__row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 7px 0;
+  font-size: var(--text-footnote);
+  color: var(--label-2);
+}
+.st__track {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--fill-3);
+  overflow: hidden;
+}
+.st__fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  transform-origin: left;
+}
+.st__row b { font-variant-numeric: tabular-nums; color: var(--label); font-weight: 600; }
+
+/* 顽固词榜 */
+.st__leech { margin: 0; padding: 0; list-style: none; }
+.st__leech li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 7px 0;
+  border-bottom: var(--hairline) solid var(--separator);
+  font-size: var(--text-footnote);
+}
+.st__leech li:last-child { border-bottom: 0; }
+.st__leech .st__no { color: var(--label-3); font-variant-numeric: tabular-nums; }
+.st__leech .st__w { color: var(--label); font-weight: 600; overflow-wrap: anywhere; }
+.st__leech .st__m { color: var(--label-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st__empty { margin: 0; font-size: var(--text-footnote); color: var(--label-3); }
+
+/* ── 导出 ─────────────────────────────────────────────────────────── */
+.exp__lead { margin: 0 0 var(--space-3); font-size: var(--text-footnote); color: var(--label); }
+.exp__formats { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.exp__hint {
+  margin: var(--space-3) 0;
+  font-size: var(--text-caption1);
+  line-height: 1.6;
+  color: var(--label-2);
+}
+.exp__hint code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption2);
+}
+.exp__previewlabel {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--text-caption1);
+  color: var(--label-2);
+}
+.exp__preview {
+  width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: var(--hairline) solid var(--separator);
+  background: var(--bg-surface-2);
+  color: var(--label);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption1);
+  line-height: 1.5;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+
+@media (max-width: 720px) {
+  .st__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st__row { grid-template-columns: 76px minmax(0, 1fr) auto; }
+  .spell { padding: var(--space-4); min-height: 0; }
+  .spell__box { width: 28px; height: 38px; font-size: var(--text-subhead); }
+  .dlg__scroll { padding: var(--space-3) var(--space-4) var(--space-4); }
 }
