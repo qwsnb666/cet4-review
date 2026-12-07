@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>CET-4 单词冲刺 · 5 天</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand__mark">CET<span>4</span></span>
+      <div class="brand__txt">
+        <h1>单词冲刺</h1>
+        <p id="brandSub">1616 词 · 高频 625 / 中频 991</p>
+      </div>
+    </div>
+
+    <div class="topbar__tools">
+      <div class="countdown" id="countdown" title="5 天冲刺窗口">
+        <span class="countdown__label">冲刺倒计时</span>
+        <strong id="countdownValue">--</strong>
+        <span class="countdown__day" id="countdownDay">第 1/5 天</span>
+      </div>
+      <button class="icon-btn" id="btnTheme" type="button" title="切换深色 / 浅色（快捷键 D）" aria-label="切换主题">
+        <span id="themeIcon">🌙</span>
+      </button>
+      <button class="icon-btn" id="btnHelp" type="button" title="快捷键与说明（快捷键 ?）" aria-label="快捷键说明">?</button>
+    </div>
+  </header>
+
+  <main class="layout">
+
+    <!-- ───────────── 左侧：统计与设置 ───────────── -->
+    <aside class="panel" id="panel">
+
+      <section class="stat">
+        <div class="stat__head">
+          <h2>今日</h2>
+          <span class="stat__hint" id="todayHint">0 / 120 词</span>
+        </div>
+        <div class="ring" id="ring">
+          <div class="ring__inner">
+            <strong id="ringNum">0</strong>
+            <span>词</span>
+          </div>
+        </div>
+        <div class="markbar" aria-hidden="true">
+          <i class="markbar__seg markbar__seg--known" id="segKnown"></i>
+          <i class="markbar__seg markbar__seg--fuzzy" id="segFuzzy"></i>
+          <i class="markbar__seg markbar__seg--unknown" id="segUnknown"></i>
+        </div>
+        <div class="legend">
+          <span><i class="dot dot--known"></i>认识 <b id="cKnown">0</b></span>
+          <span><i class="dot dot--fuzzy"></i>模糊 <b id="cFuzzy">0</b></span>
+          <span><i class="dot dot--unknown"></i>忘了 <b id="cUnknown">0</b></span>
+        </div>
+      </section>
+
+      <section class="stat stat--compact">
+        <div class="kv">
+          <span>掌握率</span>
+          <strong id="mastery">--</strong>
+        </div>
+        <div class="kv">
+          <span>已学 / 总词</span>
+          <strong id="coverage">0 / 1616</strong>
+        </div>
+        <div class="kv">
+          <span>弱词待练</span>
+          <strong id="weakCount">0</strong>
+        </div>
+        <div class="kv">
+          <span>今日用时</span>
+          <strong id="todayTime">0 分钟</strong>
+        </div>
+        <div class="kv kv--plan">
+          <span>今日计划</span>
+          <strong id="dailyPlan">—</strong>
+        </div>
+      </section>
+
+      <section class="stat">
+        <h2 class="stat__title">板块</h2>
+        <div class="seg" id="segSection" role="tablist">
+          <button type="button" data-section="all" class="seg__btn is-active" role="tab">混合</button>
+          <button type="button" data-section="高频词" class="seg__btn" role="tab">高频</button>
+          <button type="button" data-section="中频词" class="seg__btn" role="tab">中频</button>
+        </div>
+
+        <h2 class="stat__title">模式</h2>
+        <div class="seg" id="segMode">
+          <button type="button" data-mode="random" class="seg__btn is-active">随机</button>
+          <button type="button" data-mode="weak" class="seg__btn">弱词专练</button>
+        </div>
+
+        <h2 class="stat__title">每日目标</h2>
+        <div class="seg seg--small" id="segGoal">
+          <button type="button" data-goal="60" class="seg__btn">60</button>
+          <button type="button" data-goal="120" class="seg__btn is-active">120</button>
+          <button type="button" data-goal="200" class="seg__btn">200</button>
+        </div>
+
+        <label class="switch">
+          <input type="checkbox" id="optAutoSpeak">
+          <span class="switch__track"><span class="switch__knob"></span></span>
+          <span class="switch__label">翻卡自动朗读</span>
+        </label>
+
+        <label class="switch">
+          <input type="checkbox" id="optShowMeaning" checked>
+          <span class="switch__track"><span class="switch__knob"></span></span>
+          <span class="switch__label">翻卡后显示释义</span>
+        </label>
+
+        <div class="poolinfo">
+          <span>当前词池</span>
+          <b id="poolSize">1616</b>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ───────────── 右侧：卡片 ───────────── -->
+    <section class="stage">
+
+      <div class="chips" id="chips">
+        <span class="chip chip--pos" id="chipPos">—</span>
+        <span class="chip" id="chipRank">#—</span>
+        <span class="chip" id="chipSection">—</span>
+        <span class="chip chip--freq" id="chipFreq">句频 —</span>
+        <span class="chip chip--ghost" id="chipSeen">新词</span>
+      </div>
+
+      <div class="card-wrap" id="cardWrap">
+        <div class="flip" id="flip">
+          <div class="flip__inner">
+
+            <!-- 正面：单词 + 音标 -->
+            <article class="face face--front" id="faceFront" aria-label="单词卡正面">
+              <button class="speak speak--corner" id="speakTop" type="button" title="朗读（S）" aria-label="朗读单词">🔊</button>
+              <div class="front__body">
+                <p class="front__kicker">先在心里想中文，再按空格翻卡</p>
+                <h2 class="word" id="word">—</h2>
+                <div class="ipa" id="ipaRow">
+                  <button class="ipa__btn" data-accent="uk" type="button">
+                    <span class="ipa__tag">英</span><span class="ipa__text" id="ipaUk">—</span>
+                  </button>
+                  <button class="ipa__btn" data-accent="us" type="button">
+                    <span class="ipa__tag">美</span><span class="ipa__text" id="ipaUs">—</span>
+                  </button>
+                </div>
+              </div>
+              <p class="front__foot">空格 / 点卡片 翻面</p>
+            </article>
+
+            <!-- 背面：释义 -->
+            <article class="face face--back" id="faceBack" aria-label="单词卡背面">
+              <header class="back__head">
+                <h3 class="back__word" id="backWord">—</h3>
+                <span class="back__ipa" id="backIpa">—</span>
+              </header>
+              <div class="back__scroll" id="backScroll">
+                <div class="meanings" id="meanings"></div>
+                <button class="reveal" id="revealBtn" type="button" hidden>轻点显示释义</button>
+                <p class="back__meta" id="backMeta"></p>
+              </div>
+            </article>
+
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="mark mark--unknown" type="button" data-mark="3">
+          <span class="mark__key">3</span><span class="mark__txt">忘了</span>
+        </button>
+        <button class="mark mark--fuzzy" type="button" data-mark="2">
+          <span class="mark__key">2</span><span class="mark__txt">模糊</span>
+        </button>
+        <button class="mark mark--known" type="button" data-mark="1">
+          <span class="mark__key">1</span><span class="mark__txt">认识</span>
+        </button>
+      </div>
+
+      <div class="hints">
+        <span><kbd>空格</kbd> 翻卡</span>
+        <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 标记并下一张</span>
+        <span><kbd>→</kbd> 跳过</span>
+        <span><kbd>←</kbd> 撤销</span>
+        <span><kbd>V</kbd> 释义显隐</span>
+        <button class="linkbtn" id="btnUndo" type="button">撤销上一次</button>
+      </div>
+
+      <div class="empty" id="empty" hidden>
+        <h3 id="emptyTitle">词池空了</h3>
+        <p id="emptyText">这个板块里还没有「模糊 / 忘了」的词。先随机刷几轮，弱词会自动进池。</p>
+        <button class="pill-btn" id="emptyAction" type="button">切回随机模式</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>本地离线可用 · 进度只存在本机浏览器</span>
+    <span id="dataStamp"></span>
+  </footer>
+</div>
+
+<!-- 快捷键说明 -->
+<dialog class="dlg" id="helpDlg">
+  <form method="dialog" class="dlg__body">
+    <h2>快捷键 · 一期功能</h2>
+    <div class="dlg__grid">
+      <dl>
+        <dt><kbd>空格</kbd></dt><dd>翻卡（先想后翻）</dd>
+        <dt><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></dt><dd>认识 / 模糊 / 忘了，标记后自动下一张</dd>
+        <dt><kbd>→</kbd> · <kbd>N</kbd></dt><dd>跳过当前词（不计标记）</dd>
+        <dt><kbd>←</kbd> · <kbd>Z</kbd></dt><dd>撤销上一次标记</dd>
+        <dt><kbd>S</kbd></dt><dd>朗读当前词（英音）</dd>
+        <dt><kbd>U</kbd> / <kbd>M</kbd></dt><dd>英音 / 美音朗读</dd>
+        <dt><kbd>V</kbd></dt><dd>显示 / 遮挡释义</dd>
+        <dt><kbd>W</kbd></dt><dd>切换弱词专练</dd>
+        <dt><kbd>D</kbd></dt><dd>切换深色 / 浅色</dd>
+        <dt><kbd>H</kbd> · <kbd>?</kbd></dt><dd>本说明</dd>
+      </dl>
+      <div class="dlg__notes">
+        <h3>抽词逻辑</h3>
+        <p>默认加权随机：句频打底 <code>1/(1+freq/100)</code>，标记倍数「认识 ×0.3 / 新词 ×1.0 / 模糊 ×2.0 / 忘了 ×4.0」，再叠加抽次冷却（1 抽内不连抽）。标「忘了」的词会在 3–8 抽内强制复现；连续模糊 2 次进弱词池，连续认识 3 次且间隔够长才出池。全部数值写在 <code>js/config.js</code> 的 <code>WEIGHTS</code> 对象里（按 GLM 算法审定表落）。</p>
+        <h3>5 天冲刺</h3>
+        <p>每日新词/复习上限按 D1–D5 配比显示在左侧「今日计划」；复习超上限后复习词权重自动减半，保证新词摄入。</p>
+        <h3>进度</h3>
+        <p>标记记录、今日统计、设置都保存在浏览器 localStorage（键 <code id="dlgKey">cet4-v2::state::v1</code>），断网、关页面都不丢。清站点数据会清空进度。</p>
+        <div class="dlg__danger">
+          <button class="pill-btn pill-btn--ghost" id="btnReset" type="button">清空全部进度</button>
+          <span>点了还要再确认一次。</span>
+        </div>
+      </div>
+    </div>
+    <menu class="dlg__foot"><button class="pill-btn" value="close">知道了</button></menu>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data/words-data.js"></script>
+<script src="js/config.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
