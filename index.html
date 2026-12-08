@@ -30,6 +30,8 @@
         <span class="countdown__day" id="countdownDay">第 1/5 天</span>
       </div>
       <button class="icon-btn" id="btnStats" type="button" title="统计（快捷键 T）" aria-label="统计">📊</button>
+      <!-- TASK-017：设置键只在手机端出现（电脑端设置仍在左侧面板，布局不动） -->
+      <button class="icon-btn" id="btnSettings" type="button" title="设置" aria-label="设置">⚙</button>
       <button class="icon-btn" id="btnExport" type="button" title="导出弱词（快捷键 E）" aria-label="导出弱词">⤓</button>
       <button class="icon-btn" id="btnTheme" type="button" title="切换深色 / 浅色（快捷键 D）" aria-label="切换主题">
         <span id="themeIcon">🌙</span>
@@ -43,7 +45,14 @@
     <!-- ───────────── 左侧：统计与设置 ───────────── -->
     <aside class="panel" id="panel">
 
-      <section class="stat">
+      <!-- TASK-017：手机端把整块面板变成「点顶部按键才展开」的全屏抽屉；
+           这个标题栏只在手机端显示（电脑端 display:none，布局与改造前一致）。 -->
+      <header class="sheet__head">
+        <h2 class="sheet__title" id="sheetTitle">统计</h2>
+        <button class="pill-btn pill-btn--ghost" id="btnSheetClose" type="button">完成</button>
+      </header>
+
+      <section class="stat stat--stats stat--today">
         <div class="stat__head">
           <h2>今日</h2>
           <span class="stat__hint" id="todayHint">0 / 120 词</span>
@@ -70,7 +79,7 @@
         </div>
       </section>
 
-      <section class="stat stat--compact">
+      <section class="stat stat--compact stat--stats">
         <div class="kv">
           <span>掌握率</span>
           <strong id="mastery">--</strong>
@@ -93,7 +102,10 @@
         </div>
       </section>
 
-      <section class="stat">
+      <!-- TASK-017：手机端「更多统计」入口，保住二期细化统计（打卡 / 热力图 / 顽固词）在手机上也够得着 -->
+      <button class="pill-btn pill-btn--ghost sheet__more" id="btnMoreStats" type="button">更多统计（打卡 · 热力图 · 顽固词）</button>
+
+      <section class="stat stat--settings">
         <h2 class="stat__title">练习方式</h2>
         <div class="seg" id="segPractice">
           <button type="button" data-practice="card" class="seg__btn is-active">刷卡</button>
