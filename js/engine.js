@@ -2,7 +2,7 @@
  * TASK-026: persistent daily dual-channel queue, no DOM or direct storage access.
  * The UI serializes state into the existing per-pack localStorage key.
  * FSRS only computes intervals; draw-count tickets exclusively handle short replays.
- * Weak pending = UNKNOWN, or FUZZY with fz >= 2; KNOWN exits immediately.
+ * Weak pending = UNKNOWN, or FUZZY with fz >= 2.
  * Queue/limit ideas: Anki (AGPL); balancing idea: FSRS Helper (MIT ecosystem).
  * Independent implementation; no upstream queue source copied.
  */
@@ -20,10 +20,9 @@
 
   var MARKS = { UNSEEN: 0, KNOWN: 1, FUZZY: 2, UNKNOWN: 3 };
   var MARK_KEY = { 0: '新词', 1: '认识', 2: '模糊', 3: '忘了' };
-  var QUEUE_CAP = 400;          // 队列上限（防存档膨胀；保留 due 最近的票）
-  // TASK-014：模糊来源的软预约改为到期确定性必现（见 pickWord 第 2 步）；
-  // 认识来源的巩固票仍按概率抽，避免队列垄断出词。0.6 为原值。
-  var SOFT_QUEUE_PROB = 0.6;
+  var QUEUE_CAP = 400;
+  var CONFIRMATION_WINDOW = [10, 20];
+  var CONFIRMATION_REPLAY_WINDOWS = { soft: [8, 12], force: [3, 8] };
   var FORCE_STREAK_CAP = 10;    // 护栏：连续 force 复现超过 10 张 → 插 1 张加权随机词
   var FSRS_GRADES = { 1: 3, 2: 2, 3: 1 }; // 认识→Good，模糊→Hard，忘了→Again
   var cachedScheduler = null;
@@ -135,7 +134,7 @@
       drawIndex: 0,       // 每标记一张卡 +1；decay / 复现间隔都以它为单位
       forceStreak: 0,     // 连续命中 force 票的次数（护栏用，>FORCE_STREAK_CAP 时插一张随机词）
       words: {},          // word -> { s, m, k, kStart, fz, fb, pool, last, t }
-      queue: [],          // [{ w, due, kind:'force'|'soft', m }]
+      queue: [],          // [{ w, due, kind, m }]，确认票另带 day、expires
       daily: {},          // 'YYYY-MM-DD' -> { draws, known, fuzzy, unknown, newWords, reviewWords, ms }
       undo: [],           // 撤销栈（不持久化）
       settings: {
@@ -241,10 +240,12 @@
    * Review overflow is deferred via reviewDeferrals, never by mutating fsrs.due.
    */
   function pickWord(pool, state, cfg, rng, ctx, metas) {
-    if (!pool || !pool.length) return null;
     var c = ctx || {};
     var now = c.now == null ? Date.now() : c.now;
     var day = c.today || todayKey(new Date(now));
+    var drawIndex = c.drawIndex == null ? state.drawIndex : c.drawIndex;
+    pruneConfirmations(state, day, drawIndex);
+    if (!pool || !pool.length) return null;
     var opt = quotaSettings(state, cfg);
     var q = state.dailyQueue;
     if (!q || q.day !== day) {
@@ -257,7 +258,6 @@
     var weakMode = state.settings.mode === 'weak';
     var inPool = new Set(pool);
     var sig = JSON.stringify([opt, pool, weakMode]);
-    var drawIndex = c.drawIndex == null ? state.drawIndex : c.drawIndex;
     function eligible(w) {
       return inPool.has(w) && !q.graduated[w] && (q.counts[w] || 0) < 3;
     }
@@ -267,8 +267,27 @@
     }
     q.current = null;
     var tickets = new Map();
+    var confirmation;
+    var confirmationReplay;
+    var replayDeadline = Infinity;
     state.queue.forEach(function (ticket) {
-      if (eligible(ticket.w)) tickets.set(ticket.w, ticket);
+      if (ticket.kind === 'confirmation') {
+        if (inPool.has(ticket.w) && !q.graduated[ticket.w] && ticket.w !== c.avoid &&
+            ticket.due <= drawIndex &&
+            (!confirmation || ticket.expires < confirmation.expires)) {
+          confirmation = ticket;
+        }
+      } else if (eligible(ticket.w)) {
+        tickets.set(ticket.w, ticket);
+        if (ticket.afterConfirmation && ticket.w !== c.avoid && ticket.due <= drawIndex) {
+          var range = CONFIRMATION_REPLAY_WINDOWS[ticket.kind];
+          var deadline = ticket.due + range[1] - range[0];
+          if (deadline < replayDeadline) {
+            confirmationReplay = ticket;
+            replayDeadline = deadline;
+          }
+        }
+      }
     });
     var weakPlanExhausted = weakMode && tickets.size > 0 && !q.pending.some(function (item) {
       return eligible(item.w) && item.w !== c.avoid;
@@ -289,8 +308,10 @@
           (channel === 'new' ? newTickets : reviewTickets).push(w);
         } else if (!rec || rec.m === MARKS.UNSEEN) {
           n.push(w);
-        } else if ((!deferrals[w] || deferrals[w] <= now || deferredToday[w] === deferrals[w]) &&
-                   (weakMode || fsrsDue(rec) <= now || (!rec.fsrs && rec.m !== MARKS.KNOWN))) {
+        } else if (!(rec.awaitingConfirmation && todayKey(new Date(rec.t)) === day) &&
+                   (!deferrals[w] || deferrals[w] <= now || deferredToday[w] === deferrals[w]) &&
+                   (weakMode || fsrsDue(rec) <= now || (!rec.fsrs &&
+                     (rec.m !== MARKS.KNOWN || rec.awaitingConfirmation)))) {
           r.push(w);
         }
       });
@@ -335,7 +356,8 @@
     function earliestTicket(channel, due) {
       var earliest;
       tickets.forEach(function (ticket) {
-        if (ticket.w === c.avoid || ticket.due > due) return;
+        if (ticket.w === c.avoid || ticket.due > due ||
+            (ticket.afterConfirmation && ticket.due > drawIndex)) return;
         if (q.channels[ticket.w] !== channel) return;
         if (!earliest || ticket.due < earliest.due) earliest = ticket;
       });
@@ -357,9 +379,33 @@
       if (ticket) index = q.pending.findIndex(function (item) { return item.channel === q.channels[ticket.w]; });
       if (index >= 0) channel = q.pending[index].channel;
     }
-    if (index < 0) return null;
-    var item = q.pending[index];
-    if (ticket) {
+    var item;
+    if (confirmation && confirmation.expires < replayDeadline) {
+      item = { w: confirmation.w, channel: 'confirmation' };
+      state.queue.splice(state.queue.indexOf(confirmation), 1);
+    } else if (confirmationReplay) {
+      // 有配额时占用同通道的计划位置。计划用尽时仍兑现改档票。
+      var replayChannel = q.channels[confirmationReplay.w] || 'review';
+      var slot = q.pending.findIndex(function (entry) { return entry.w === confirmationReplay.w; });
+      var remaining = opt.dailyNewLimit + opt.dailyReviewLimit - q.used.new - q.used.review;
+      if (slot < 0 && remaining > 0) {
+        for (var i = q.pending.length - 1; i >= 0; i--) {
+          if (q.pending[i].channel === replayChannel) {
+            slot = i;
+            break;
+          }
+        }
+      }
+      if (slot >= 0) q.pending.splice(slot, 1);
+      var chargeReplay = remaining > 0 && (slot >= 0 || remaining > q.pending.length) && (replayChannel === 'review'
+        ? q.used.review < opt.dailyReviewLimit
+        : slot >= 0 || q.used.new < opt.dailyNewLimit);
+      item = { w: confirmationReplay.w, channel: chargeReplay ? replayChannel : 'replay' };
+      state.queue.splice(state.queue.indexOf(confirmationReplay), 1);
+    } else if (index < 0) {
+      // 暂无可出卡时，未来抽次的票原样留队。
+      return null;
+    } else if (ticket) {
       var reserved = q.pending.findIndex(function (entry) { return entry.w === ticket.w; });
       // 已给票留位时移除该位置，否则复现占用同通道最后一个未出位置。
       if (reserved < 0) {
@@ -369,10 +415,10 @@
       item = { w: ticket.w, channel: channel };
       state.queue = state.queue.filter(function (t) { return t.w !== ticket.w; });
     } else {
-      q.pending.splice(index, 1);
+      item = q.pending.splice(index, 1)[0];
     }
-    q.counts[item.w] = (q.counts[item.w] || 0) + 1;
-    q.used[item.channel]++;
+    if (item.channel !== 'confirmation') q.counts[item.w] = (q.counts[item.w] || 0) + 1;
+    if (item.channel === 'new' || item.channel === 'review') q.used[item.channel]++;
     q.issued.push(item);
     q.current = item;
     return item.w;
@@ -388,15 +434,29 @@
   }
   function setPreset(state,preset,packId,cfg){var p=state.settings.packPresets||(state.settings.packPresets={});p[packId||'cet4']=preset==='longTerm'?'longTerm':'sprint';state.settings.preset=p[packId||'cet4'];return quotaSettings(state,cfg);}
 
-  function schedule(state, word, kind, range, mark, rng, cfg) {
-    var gap = pickRange(rng, range);
+  function pruneConfirmations(state, day, drawIndex) {
+    state.queue = state.queue.filter(function (t) {
+      return t.kind !== 'confirmation' || (t.day === day && t.expires >= drawIndex);
+    });
+  }
+
+  function trimQueue(state) {
+    if (state.queue.length <= QUEUE_CAP) return;
+    state.queue.sort(function (a, b) {
+      return (b.kind === 'confirmation' || !!b.afterConfirmation) -
+        (a.kind === 'confirmation' || !!a.afterConfirmation) || a.due - b.due;
+    });
+    state.queue.length = QUEUE_CAP;
+  }
+
+  function schedule(state, word, kind, range, mark, rng, drawIndex, afterConfirmation) {
+    // 改档票从窗口首抽开始候选，给与确认票争用的抽次留出余量。
+    var gap = afterConfirmation ? range[0] : pickRange(rng, range);
     state.queue = state.queue.filter(function (t) { return t.w !== word; });
-    state.queue.push({ w: word, due: state.drawIndex + gap, kind: kind, m: mark });
-    if (state.queue.length > QUEUE_CAP) {
-      state.queue.sort(function (a, b) { return a.due - b.due; });
-      state.queue = state.queue.slice(0, QUEUE_CAP);
-    }
-    void cfg;
+    var ticket = { w: word, due: drawIndex + gap, kind: kind, m: mark };
+    if (afterConfirmation) ticket.afterConfirmation = true;
+    state.queue.push(ticket);
+    trimQueue(state);
   }
 
   /**
@@ -409,10 +469,16 @@
     var rec = recOf(state, word, true);
     var dayKey = c.today || todayKey(c.now ? new Date(c.now) : undefined);
     var drawIndex = c.drawIndex == null ? state.drawIndex : c.drawIndex;
+    var q = state.dailyQueue && state.dailyQueue.day === dayKey ? state.dailyQueue : null;
+    var current = q && q.current;
+    var isConfirmation = current && current.w === word && current.channel === 'confirmation';
+    var isExtraReplay = current && current.w === word && current.channel === 'replay';
+    var awaitsConfirmation = mark === MARKS.KNOWN && !isConfirmation && !(q && q.graduated[word]);
 
     var prev = {
       s: rec.s, m: rec.m, k: rec.k, kStart: rec.kStart, fsrs: rec.fsrs ? clone(rec.fsrs) : null,
-      fz: rec.fz, fb: rec.fb, pool: rec.pool, last: rec.last, t: rec.t
+      fz: rec.fz, fb: rec.fb, pool: rec.pool, last: rec.last, t: rec.t,
+      awaitingConfirmation: rec.awaitingConfirmation
     };
     var prevMark = rec.m;
     var wasNew = prevMark === MARKS.UNSEEN;
@@ -431,7 +497,7 @@
 
     if(state.dailyQueue)state.dailyQueue.current=null;
     var scheduler = fsrsApi({FSRS:quotaSettings(state,cfg)});
-    if (scheduler) {
+    if (scheduler && (mark !== MARKS.KNOWN || isConfirmation)) {
       var library = typeof globalThis !== 'undefined' ? globalThis.FSRS : null;
       var fsrsCard = hydrateFsrsCard(rec.fsrs) || library.createEmptyCard(new Date(c.now || Date.now()));
       var rating = FSRS_GRADES[mark] || 1;
@@ -442,6 +508,7 @@
     rec.m = mark;
     rec.last = drawIndex;
     rec.t = c.now || Date.now();
+    rec.awaitingConfirmation = awaitsConfirmation;
 
     if(state.reviewDeferrals)delete state.reviewDeferrals[word];
     var L = W.intervalLadder || {};
@@ -453,21 +520,35 @@
       rec.fz = 0;
       rec.fb = 0;
 
-      // TASK-026: KNOWN graduates immediately for the remainder of the day.
-      rec.pool=false;
-      state.queue=state.queue.filter(function(t){return t.w!==word;});
-      if(state.dailyQueue&&state.dailyQueue.day===dayKey){state.dailyQueue.graduated[word]=true;state.dailyQueue.pending=state.dailyQueue.pending.filter(function(t){return t.w!==word;});}
+      rec.pool = false;
+      var existing = state.queue.find(function (t) {
+        return t.w === word && t.kind === 'confirmation' && t.day === dayKey;
+      });
+      state.queue = state.queue.filter(function (t) { return t.w !== word; });
+      if (awaitsConfirmation) {
+        // 从窗口首抽就可参与派发。同一窗口内仍按截止抽次排序。
+        state.queue.push(existing || {
+          w: word, kind: 'confirmation', m: mark, day: dayKey,
+          due: drawIndex + CONFIRMATION_WINDOW[0],
+          expires: drawIndex + CONFIRMATION_WINDOW[1]
+        });
+        trimQueue(state);
+      }
+      if (q) {
+        if (isConfirmation) q.graduated[word] = true;
+        q.pending = q.pending.filter(function (t) { return t.w !== word; });
+      }
     } else if (mark === MARKS.FUZZY) {
       rec.k = 0;
       rec.fz = (rec.fz || 0) + 1;
       if (rec.fz >= (weak.vagueThreshold || 2)) rec.pool = true;
-      schedule(state, word, 'soft', L.vagueStreak || [8, 12], mark, rng, cfg);
+      schedule(state, word, 'soft', isConfirmation ? CONFIRMATION_REPLAY_WINDOWS.soft : L.vagueStreak || [8, 12], mark, rng, drawIndex, isConfirmation);
     } else { // UNKNOWN
       rec.k = 0;
       rec.fz = 0;
       rec.pool = weak.enterOnForget !== false ? true : rec.pool;
       rec.fb = prevMark === MARKS.UNKNOWN ? (rec.fb || 0) + 1 : 0;
-      schedule(state, word, 'force', L.forgetFirst || [3, 8], mark, rng, cfg);
+      schedule(state, word, 'force', isConfirmation ? CONFIRMATION_REPLAY_WINDOWS.force : L.forgetFirst || [3, 8], mark, rng, drawIndex, isConfirmation);
     }
 
     // 今日统计：新词 / 复习分开记，供每日复习上限判断
@@ -476,11 +557,14 @@
     if (mark === MARKS.KNOWN) day.known++;
     else if (mark === MARKS.FUZZY) day.fuzzy++;
     else day.unknown++;
-    var channel=state.dailyQueue&&state.dailyQueue.channels[word];
-    if(channel ? channel==='new' : wasNew) day.newWords++;
-    else day.reviewWords++;
+    if (!isConfirmation && !isExtraReplay) {
+      var channel = q && q.channels[word];
+      if (channel ? channel === 'new' : wasNew) day.newWords++;
+      else day.reviewWords++;
+    }
 
     state.drawIndex = drawIndex + 1;
+    pruneConfirmations(state, dayKey, state.drawIndex);
     state.updatedAt = c.now || Date.now();
 
     state.undo.push(entry);
@@ -504,6 +588,7 @@
     rec.last = e.prev.last;
     rec.t = e.prev.t;
     rec.fsrs = e.prev.fsrs ? clone(e.prev.fsrs) : null;
+    rec.awaitingConfirmation = e.prev.awaitingConfirmation;
     state.queue = e.prevQueue;
     state.dailyQueue=e.prevDailyQueue?clone(e.prevDailyQueue):null;
     state.reviewDeferrals=clone(e.prevDeferrals||{});
@@ -628,6 +713,7 @@
         pool: pool,
         last: Number.isFinite(Number(r.last)) ? Number(r.last) : -1,
         t: Number(r.t) || 0,
+        awaitingConfirmation: m === MARKS.KNOWN && r.awaitingConfirmation === true,
         fsrs: r.fsrs && typeof r.fsrs === 'object' && r.fsrs.due
           ? r.fsrs
           : null
@@ -640,21 +726,29 @@
       for (var word in st.words) {
         if (!Object.prototype.hasOwnProperty.call(st.words, word)) continue;
         var record = st.words[word];
-        if (!record.fsrs) record.fsrs = seedFsrsCard(record.m, record.t || st.updatedAt || base.updatedAt, scheduler);
+        if (!record.fsrs && !record.awaitingConfirmation) {
+          record.fsrs = seedFsrsCard(record.m, record.t || st.updatedAt || base.updatedAt, scheduler);
+        }
       }
     }
 
     st.queue = Array.isArray(raw.queue)
       ? raw.queue.filter(function (t) {
-          return t && typeof t.w === 'string' && Number.isFinite(Number(t.due));
+          return t && t.kind !== 'consolidation' && typeof t.w === 'string' && Number.isFinite(Number(t.due)) &&
+            (t.kind !== 'confirmation' || (typeof t.day === 'string' && Number.isFinite(t.expires)));
         }).map(function (t) {
           var m = Number(t.m) || 0;
-          return {
+          if (t.kind === 'confirmation') {
+            return { w: t.w, kind: t.kind, m: m, day: t.day, due: Number(t.due), expires: t.expires };
+          }
+          var ticket = {
             w: t.w,
             due: Number(t.due),
             kind: t.kind === 'soft' || t.kind === 'force' ? t.kind : (m === MARKS.UNKNOWN ? 'force' : 'soft'),
             m: m
           };
+          if (t.afterConfirmation === true) ticket.afterConfirmation = true;
+          return ticket;
         })
       : [];
 
@@ -675,6 +769,10 @@
 
     st.reviewDeferrals=raw.reviewDeferrals?clone(raw.reviewDeferrals):{};
     st.dailyQueue=raw.dailyQueue?clone(raw.dailyQueue):null;
+    if (st.dailyQueue && st.dailyQueue.current && st.dailyQueue.current.channel === 'consolidation') {
+      st.dailyQueue.current = null;
+    }
+    pruneConfirmations(st, todayKey(new Date(now || Date.now())), st.drawIndex);
     st.undo = [];   // 撤销栈不持久化，避免跨会话撤销导致统计错乱
     st.settings = Object.assign({}, base.settings, raw.settings && typeof raw.settings === 'object' ? raw.settings : {});
     quotaSettings(st,cfg);
