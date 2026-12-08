@@ -1,0 +1,1810 @@
+{
+ "groups": [
+  {
+   "type": "form",
+   "words": [
+    "adapt",
+    "adopt"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "affect",
+    "effect"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "attach",
+    "attack"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "award",
+    "aware"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "barely",
+    "rarely"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "belief",
+    "relief"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "billion",
+    "million"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "brand",
+    "grand"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "chief",
+    "thief"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "chase",
+    "phase"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "crack",
+    "track"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "brick",
+    "trick"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "crash",
+    "trash"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "contact",
+    "contract"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "contract",
+    "contrast"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "content",
+    "contest"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "content",
+    "context"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "contest",
+    "context"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "costly",
+    "mostly"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "expert",
+    "export"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "extend",
+    "extent"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "finding",
+    "funding"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "fixed",
+    "mixed"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "favor",
+    "flavor"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "imply",
+    "simply"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "issue",
+    "tissue"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "later",
+    "layer"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "loser",
+    "lower"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "major",
+    "mayor"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "miner",
+    "minor"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "precious",
+    "previous"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "qualify",
+    "quality"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "racing",
+    "rating"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "remote",
+    "remove"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "saving",
+    "saying"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "seating",
+    "setting"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "shock",
+    "stock"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "staff",
+    "stuff"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "detail",
+    "retail"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "retail",
+    "retain"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "warming",
+    "warning"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "addiction",
+    "addition"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "employee",
+    "employer"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "equality",
+    "quality"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "opinion",
+    "option"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "poverty",
+    "property"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "regulation",
+    "reputation"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "scholar",
+    "solar"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "average",
+    "beverage"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "emission",
+    "mission"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "distance",
+    "instance"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "instance",
+    "instinct"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "fashion",
+    "passion"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "despite",
+    "dispute"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "obtain",
+    "contain"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "decline",
+    "define"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "deliver",
+    "derive"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "component",
+    "opponent"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "constitute",
+    "institute"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "diverse",
+    "divorce"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "reverse",
+    "severe"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "principal",
+    "principle"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "majority",
+    "minority"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "deficiency",
+    "efficiency"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "efficient",
+    "sufficient"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "massive",
+    "passive"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "negative",
+    "relative"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "deserve",
+    "reserve"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "preserve",
+    "reserve"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "observe",
+    "reserve"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "startup",
+    "status"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "states",
+    "status"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "tradition",
+    "transition"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "transform",
+    "transport"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "perception",
+    "perfection"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "perspective",
+    "prospective"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "requirement",
+    "retirement"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "collection",
+    "connection"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "application",
+    "implication"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "apartment",
+    "department"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "isolation",
+    "solution"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "release",
+    "reverse"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "revenue",
+    "reverse"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "destination",
+    "distinction"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "distinction",
+    "distraction"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "anticipate",
+    "participate"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "virtual",
+    "visual"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "reserve",
+    "reverse"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "strike",
+    "stroke"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "strike",
+    "strive"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "product",
+    "project"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "reflect",
+    "reject"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "reflect",
+    "select"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "concept",
+    "concern"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "confuse",
+    "consume"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "explore",
+    "export"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "expense",
+    "expose"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "facility",
+    "faculty"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "feature",
+    "creature"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "feature",
+    "lecture"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "feature",
+    "measure"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "harmony",
+    "hormone"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "infection",
+    "intention"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "install",
+    "instant"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "journal",
+    "journey"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "mission",
+    "passion"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "mission",
+    "session"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "passion",
+    "session"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "pension",
+    "session"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "session",
+    "version"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "version",
+    "vision"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "criminal",
+    "critical"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "original",
+    "criminal"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "curious",
+    "various"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "expression",
+    "impression"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "reaction",
+    "reduction"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "addition",
+    "ambition"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "ancestor",
+    "investor"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "clinical",
+    "critical"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "contain",
+    "sustain"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "retain",
+    "sustain"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "maintain",
+    "sustain"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "domestic",
+    "dramatic"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "promotion",
+    "proportion"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "profession",
+    "professor"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "transfer",
+    "transform"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "identify",
+    "identity"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "deserve",
+    "desire"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "complain",
+    "complaint"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "recover",
+    "recovery"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "deliver",
+    "delivery"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "consume",
+    "consumer"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "injure",
+    "injury"
+   ]
+  },
+  {
+   "type": "form",
+   "words": [
+    "advance",
+    "advanced"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "significant",
+    "considerable"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "essential",
+    "vital",
+    "crucial"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "remarkable",
+    "outstanding"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "significant",
+    "essential"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "essential",
+    "crucial"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "essential",
+    "vital"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "tremendous",
+    "enormous",
+    "vast"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "enormous",
+    "vast"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "numerous",
+    "multiple",
+    "various"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "multiple",
+    "numerous"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "extra",
+    "additional"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "minor",
+    "modest"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "anxious",
+    "worried"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "anxious",
+    "eager"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "sophisticated",
+    "complex",
+    "advanced"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "prompt",
+    "immediate",
+    "instant"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "immediate",
+    "instant"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "display",
+    "exhibit",
+    "demonstrate"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "demonstrate",
+    "illustrate",
+    "reveal"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "indicate",
+    "imply",
+    "signal"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "indicate",
+    "imply"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "demonstrate",
+    "exhibit"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "accomplish",
+    "fulfill"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "conclude",
+    "accomplish"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "quit",
+    "retire"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "assist",
+    "support",
+    "aid"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "damage",
+    "injure"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "enhance",
+    "boost",
+    "strengthen"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "promote",
+    "boost",
+    "facilitate"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "facilitate",
+    "promote"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "facilitate",
+    "aid"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "advance",
+    "promote"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "shrink",
+    "reduce"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "extend",
+    "stretch"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "deteriorate",
+    "worsen"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "decline",
+    "decrease"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "reduce",
+    "decrease"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "recognize",
+    "acknowledge"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "view",
+    "opinion"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "alert",
+    "inform"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "argue",
+    "claim"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "argue",
+    "debate",
+    "dispute"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "debate",
+    "dispute"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "profession",
+    "career"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "assignment",
+    "mission"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "contribute",
+    "donate"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "secure",
+    "obtain",
+    "acquire"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "acquire",
+    "gain"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "obtain",
+    "acquire"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "retain",
+    "maintain"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "preserve",
+    "retain",
+    "maintain"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "sustain",
+    "preserve",
+    "maintain"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "sustain",
+    "maintain"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "reserve",
+    "schedule"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "adjust",
+    "adapt"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "hinder",
+    "block"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "integrate",
+    "combine"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "associate",
+    "relate"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "concern",
+    "relate",
+    "involve"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "contain",
+    "involve"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "evaluate",
+    "assess"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "estimate",
+    "evaluate",
+    "assess"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "assign",
+    "distribute"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "struggle",
+    "attempt",
+    "strive"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "strive",
+    "attempt"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "attract",
+    "appeal"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "appeal",
+    "attract"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "ban",
+    "bar"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "institute",
+    "establish",
+    "found"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "establish",
+    "found"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "calculate",
+    "estimate"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "grab",
+    "capture"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "comfort",
+    "relieve"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "relieve",
+    "ease"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "compensate",
+    "reward"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "compete",
+    "contest",
+    "rival"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "contest",
+    "rival"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "concentrate",
+    "focus"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "derive",
+    "conclude"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "confuse",
+    "puzzle"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "convince",
+    "persuade"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "cooperate",
+    "collaborate"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "eliminate",
+    "remove"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "emit",
+    "release"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "recruit",
+    "hire",
+    "employ"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "hire",
+    "employ"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "register",
+    "enroll",
+    "recruit"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "enroll",
+    "register"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "participate",
+    "engage"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "reveal",
+    "expose"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "ensure",
+    "guarantee"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "highlight",
+    "emphasize",
+    "stress"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "emphasize",
+    "stress"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "ignore",
+    "overlook"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "overlook",
+    "ignore"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "implement",
+    "perform"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "maximize",
+    "boost"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "motivate",
+    "inspire"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "urge",
+    "press"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "pressure",
+    "press",
+    "urge"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "remind",
+    "recall",
+    "prompt"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "transfer",
+    "shift"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "substitute",
+    "replace"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "file",
+    "submit"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "propose",
+    "recommend"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "sustain",
+    "maintain",
+    "support"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "undertake",
+    "assume"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "yield",
+    "generate"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "process",
+    "handle"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "enhance",
+    "update"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "incident",
+    "event"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "occasion",
+    "event",
+    "opportunity"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "possibility",
+    "prospect"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "prospect",
+    "view"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "component",
+    "element"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "root",
+    "factor"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "profit",
+    "gain",
+    "benefit"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "failure",
+    "loss"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "zone",
+    "region"
+   ]
+  },
+  {
+   "type": "meaning",
+   "words": [
+    "power",
+    "strength"
+   ]
+  }
+ ]
+}
