@@ -29,14 +29,19 @@
         <strong id="countdownValue">--</strong>
         <span class="countdown__day" id="countdownDay">第 1/5 天</span>
       </div>
-      <button class="icon-btn" id="btnStats" type="button" title="统计（快捷键 T）" aria-label="统计">📊</button>
-      <!-- TASK-017：设置键只在手机端出现（电脑端设置仍在左侧面板，布局不动） -->
-      <button class="icon-btn" id="btnSettings" type="button" title="设置" aria-label="设置">⚙</button>
-      <button class="icon-btn" id="btnExport" type="button" title="导出弱词（快捷键 E）" aria-label="导出弱词">⤓</button>
-      <button class="icon-btn" id="btnTheme" type="button" title="切换深色 / 浅色（快捷键 D）" aria-label="切换主题">
-        <span id="themeIcon">🌙</span>
-      </button>
-      <button class="icon-btn" id="btnHelp" type="button" title="快捷键与说明（快捷键 ?）" aria-label="快捷键说明">?</button>
+      <!-- TASK-020：快捷键收进「悬浮胶囊坞」（两端统一）。
+           倒计时徽章留在坞外（电脑端照旧显示），坞内只有快捷键。
+           每个键 = 图标 + 短文字标签（.icon-btn__label），不再只有光秃秃图标。 -->
+      <div class="dock" id="dock" role="toolbar" aria-label="快捷操作">
+        <button class="icon-btn" id="btnStats" type="button" title="统计（快捷键 T）" aria-label="统计">📊<span class="icon-btn__label">统计</span></button>
+        <!-- TASK-017：设置键只在手机端出现（电脑端设置仍在左侧面板，布局不动） -->
+        <button class="icon-btn" id="btnSettings" type="button" title="设置" aria-label="设置">⚙<span class="icon-btn__label">设置</span></button>
+        <button class="icon-btn" id="btnExport" type="button" title="导出弱词（快捷键 E）" aria-label="导出弱词">⤓<span class="icon-btn__label">导出</span></button>
+        <button class="icon-btn" id="btnTheme" type="button" title="切换深色 / 浅色（快捷键 D）" aria-label="切换主题">
+          <span id="themeIcon">🌙</span><span class="icon-btn__label">主题</span>
+        </button>
+        <button class="icon-btn" id="btnHelp" type="button" title="快捷键与说明（快捷键 ?）" aria-label="快捷键说明">?<span class="icon-btn__label">说明</span></button>
+      </div>
     </div>
   </header>
 
