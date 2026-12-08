@@ -1506,6 +1506,7 @@
 
   function closeSheet() {
     if (el.app && el.app.dataset.sheet) delete el.app.dataset.sheet;
+    syncDock();
   }
 
   /** mode: 'stats'（统计键）/ 'settings'（设置键） */
@@ -1517,7 +1518,30 @@
     updateActiveButtons();
     renderStats();
     el.panel.scrollTop = 0;
+    syncDock();
     return true;
+  }
+
+  /* ---------------------------------------------------------------- 顶部快捷栏激活态（TASK-020） */
+
+  /**
+   * 胶囊坞按键的激活态同步：统计 / 设置抽屉展开，或统计 / 导出 / 说明弹层打开时，
+   * 对应键加 .is-active（CSS 负责高亮）并同步 aria-pressed。
+   * 只同步状态，不改任何既有行为；电脑端与手机端同一套逻辑。
+   */
+  function setDockActive(btn, on) {
+    if (!btn) return;
+    btn.classList.toggle('is-active', !!on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  function syncDock() {
+    if (!el.app) return;
+    var mode = sheetMode();
+    setDockActive(el.btnStats, mode === 'stats' || !!(el.statsDlg && el.statsDlg.open));
+    setDockActive(el.btnSettings, mode === 'settings');
+    setDockActive(el.btnExport, !!(el.exportDlg && el.exportDlg.open));
+    setDockActive(el.btnHelp, !!(el.helpDlg && el.helpDlg.open));
   }
 
   /** 统计键：手机端展开统计抽屉；电脑端维持二期统计弹层（行为不变） */
@@ -1525,6 +1549,7 @@
     if (openSheet('stats')) return;
     renderStatsDlg();
     if (el.statsDlg && !el.statsDlg.open) el.statsDlg.showModal();
+    syncDock();
   }
 
   function openExportDlg() {
@@ -1537,6 +1562,7 @@
     }
     if (el.expPreview) el.expPreview.value = buildExport('txt').text.split('\n').slice(0, 8).join('\n');
     if (!el.exportDlg.open) el.exportDlg.showModal();
+    syncDock();
   }
 
   /* ------------------------------------------------------------------ 绑定 */
@@ -1547,8 +1573,13 @@
     if (el.btnHelp) {
       el.btnHelp.addEventListener('click', function () {
         if (el.helpDlg && !el.helpDlg.open) el.helpDlg.showModal();
+        syncDock();
       });
     }
+    // TASK-020：三个弹层关闭时把胶囊坞按键的激活态撤掉（<dialog> 自带 close 事件）
+    [el.statsDlg, el.exportDlg, el.helpDlg].forEach(function (dlg) {
+      if (dlg) dlg.addEventListener('close', syncDock);
+    });
 
     // 卡片点击翻面
     if (el.faceFront) {
@@ -1636,6 +1667,7 @@
         closeSheet();
         renderStatsDlg();
         if (el.statsDlg && !el.statsDlg.open) el.statsDlg.showModal();
+        syncDock();
       });
     }
     if (el.btnExport) el.btnExport.addEventListener('click', openExportDlg);
