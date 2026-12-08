@@ -113,6 +113,12 @@
     expLead: $('expLead'),
     expPreview: $('expPreview'),
     segPractice: $('segPractice'),
+    // ── TASK-017（仅手机端）：统计 / 设置收进顶部按键，面板变全屏抽屉 ──
+    panel: $('panel'),
+    btnSettings: $('btnSettings'),
+    btnSheetClose: $('btnSheetClose'),
+    btnMoreStats: $('btnMoreStats'),
+    sheetTitle: $('sheetTitle'),
     spell: $('spell'),
     spellPos: $('spellPos'),
     spellRank: $('spellRank'),
@@ -1485,6 +1491,42 @@
     toast('已导出 ' + out.count + ' 词（顽固词 ' + out.leech + '）→ ' + name);
   }
 
+  /* ---------------------------------------------------------------- 手机端收纳（TASK-017） */
+
+  /**
+   * 手机端断点：与 css/app.css 的 @media (max-width: 720px) 同源。
+   * 只在手机端把面板变成「点顶部按键才展开」的抽屉；电脑端面板、倒计时徽章一律原样不动。
+   */
+  var SHEET_QUERY = '(max-width: 720px)';
+  function isPhone() {
+    try { return window.matchMedia(SHEET_QUERY).matches; } catch (e) { return false; }
+  }
+
+  function sheetMode() { return (el.app && el.app.dataset.sheet) || ''; }
+
+  function closeSheet() {
+    if (el.app && el.app.dataset.sheet) delete el.app.dataset.sheet;
+  }
+
+  /** mode: 'stats'（统计键）/ 'settings'（设置键） */
+  function openSheet(mode) {
+    if (!el.app || !el.panel || !isPhone()) return false;
+    el.app.dataset.sheet = mode;
+    if (el.sheetTitle) el.sheetTitle.textContent = mode === 'settings' ? '设置' : '统计';
+    // 展开前刷新一次：统计数字与设置选中态都按当下存档渲染
+    updateActiveButtons();
+    renderStats();
+    el.panel.scrollTop = 0;
+    return true;
+  }
+
+  /** 统计键：手机端展开统计抽屉；电脑端维持二期统计弹层（行为不变） */
+  function onStatsKey() {
+    if (openSheet('stats')) return;
+    renderStatsDlg();
+    if (el.statsDlg && !el.statsDlg.open) el.statsDlg.showModal();
+  }
+
   function openExportDlg() {
     if (!el.exportDlg) return;
     var rows = weakExportList();
@@ -1583,8 +1625,15 @@
     }
     if (el.spellSubmit) el.spellSubmit.addEventListener('click', submitSpell);
 
-    if (el.btnStats) {
-      el.btnStats.addEventListener('click', function () {
+    if (el.btnStats) el.btnStats.addEventListener('click', onStatsKey);
+    if (el.btnSettings) {
+      el.btnSettings.addEventListener('click', function () { openSheet('settings'); });
+    }
+    if (el.btnSheetClose) el.btnSheetClose.addEventListener('click', closeSheet);
+    if (el.btnMoreStats) {
+      el.btnMoreStats.addEventListener('click', function () {
+        // 手机端「更多统计」：收起抽屉后打开二期细化统计弹层（保住原有功能入口）
+        closeSheet();
         renderStatsDlg();
         if (el.statsDlg && !el.statsDlg.open) el.statsDlg.showModal();
       });
@@ -1652,6 +1701,11 @@
       var tag = (e.target && e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // TASK-017：手机端抽屉展开时不吃背词快捷键（等同弹层），Esc 收起
+      if (sheetMode()) {
+        if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
+        return;
+      }
       if (el.helpDlg && el.helpDlg.open) return;
       if (el.statsDlg && el.statsDlg.open) return;
       if (el.exportDlg && el.exportDlg.open) return;
@@ -1712,8 +1766,7 @@
       }
       if (key === 't' || key === 'T') {
         e.preventDefault();
-        renderStatsDlg();
-        if (el.statsDlg && !el.statsDlg.open) el.statsDlg.showModal();
+        onStatsKey();
         return;
       }
       if (key === 'e' || key === 'E') {
@@ -1742,6 +1795,14 @@
       if (document.hidden) saveNow();
     });
     window.addEventListener('pagehide', saveNow);
+
+    // TASK-017：视口离开手机断点（转回电脑端）时收起抽屉，避免残留全屏遮罩
+    try {
+      var phoneMq = window.matchMedia(SHEET_QUERY);
+      var onPhoneChange = function (ev) { if (!ev.matches) closeSheet(); };
+      if (phoneMq.addEventListener) phoneMq.addEventListener('change', onPhoneChange);
+      else if (phoneMq.addListener) phoneMq.addListener(onPhoneChange);
+    } catch (e) { /* ignore */ }
   }
 
   /* ------------------------------------------------------------------ 启动 */
