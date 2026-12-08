@@ -9,13 +9,18 @@
  *   cap    = 全库 base 均值 × 10
  *
  * 两套复习机制同时启用：
- *   forceReplay   —— 标「忘了」后 3–8 抽内强制复现（硬保证，走 due 队列）
+ *   forceReplay   —— 标「忘了」后 3–5 抽内强制复现（硬保证，走 due 队列）
  *   intervalLadder—— 答对后的梯度间隔（软预约：忘了→模糊 10–15、模糊连击 8–12、
  *                    模糊→认识 40–60、认识连击 80–120）
  *
  * 本文件零 DOM、零存储、随机源可注入，Node 可直接 require 跑自测。
  */
 (function (root, factory) {
+  // 页面维持 file:// 离线加载：在解析器执行期间同步插入本地 UMD，确保 ui.js 启动前可用。
+  if (root && root.document && root.document.readyState === 'loading' && root.document.currentScript && root.document.write) {
+    var vendorUrl = new URL('./vendor/ts-fsrs/index.umd.js', root.document.currentScript.src).href;
+    root.document.write('<script src="' + vendorUrl + '"></scr' + 'ipt>');
+  }
   var api = factory();
   if (root && !root.CET4Engine) root.CET4Engine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -29,6 +34,62 @@
   // 认识来源的巩固票仍按概率抽，避免队列垄断出词。0.6 为原值。
   var SOFT_QUEUE_PROB = 0.6;
   var FORCE_STREAK_CAP = 10;    // 护栏：连续 force 复现超过 10 张 → 插 1 张加权随机词
+  var FSRS_GRADES = { 1: 1, 2: 2, 3: 3 };
+  var cachedScheduler = null;
+  var cachedSchedulerOptions = '';
+
+  function fsrsApi(cfg) {
+    var library = typeof globalThis !== 'undefined' ? globalThis.FSRS : null;
+    if (!library || typeof library.fsrs !== 'function') return null;
+    var options = cfg && cfg.FSRS ? cfg.FSRS : {};
+    var key = JSON.stringify(options);
+    if (!cachedScheduler || key !== cachedSchedulerOptions) {
+      cachedScheduler = library.fsrs(options);
+      cachedSchedulerOptions = key;
+    }
+    return cachedScheduler;
+  }
+
+  function hydrateFsrsCard(card) {
+    if (!card) return null;
+    var result = Object.assign({}, card);
+    result.due = new Date(card.due);
+    if (card.last_review) result.last_review = new Date(card.last_review);
+    return result;
+  }
+
+  function seedFsrsCard(mark, now, scheduler) {
+    var library = typeof globalThis !== 'undefined' ? globalThis.FSRS : null;
+    var card = scheduler && library && library.createEmptyCard ? library.createEmptyCard(new Date(now)) : null;
+    if (!card || mark === MARKS.UNSEEN) return card;
+    var grade = mark === MARKS.KNOWN ? 3 : mark === MARKS.FUZZY ? 2 : 1;
+    var result = scheduler.repeat(card, new Date(now));
+    var seeded = result[grade].card;
+    if (mark === MARKS.KNOWN) {
+      // 旧存档没有历史评分序列。用三次 Good 播种成熟卡，时间相隔一天，保留掌握标记并拉开间隔。
+      for (var i = 0; i < 2; i++) {
+        var reviewAt = new Date(now);
+        var step = scheduler.repeat(seeded, reviewAt);
+        seeded = step[3].card;
+      }
+      seeded.due = new Date(now + 2 * 86400000);
+      seeded.scheduled_days = 2;
+    } else {
+      // 旧模糊 / 忘了没有评分历史可回放，用近期 learning/relearning 状态承接短期票。
+      seeded.due = new Date(now + 10 * 60000);
+      seeded.scheduled_days = 0;
+    }
+    return seeded;
+  }
+
+  function fsrsDue(rec) {
+    return rec && rec.fsrs && rec.fsrs.due ? new Date(rec.fsrs.due).getTime() : Infinity;
+  }
+
+  function retrievalOf(scheduler, card, now) {
+    try { return scheduler.retrievability(card, new Date(now)); }
+    catch (e) { return 1; }
+  }
 
   /* ------------------------------------------------------------------ 随机 */
 
@@ -102,11 +163,11 @@
     var r = state.words[word];
     if (!r && create !== false) {
       r = state.words[word] = {
-        s: 0, m: MARKS.UNSEEN, k: 0, kStart: -1, fz: 0, fb: 0, pool: false, last: -1, t: 0
+        s: 0, m: MARKS.UNSEEN, k: 0, kStart: -1, fz: 0, fb: 0, pool: false, last: -1, t: 0, fsrs: null
       };
     }
     return r || {
-      s: 0, m: MARKS.UNSEEN, k: 0, kStart: -1, fz: 0, fb: 0, pool: false, last: -1, t: 0
+      s: 0, m: MARKS.UNSEEN, k: 0, kStart: -1, fz: 0, fb: 0, pool: false, last: -1, t: 0, fsrs: null
     };
   }
 
@@ -217,6 +278,7 @@
 
     var poolSet = Object.create(null);
     for (var i = 0; i < pool.length; i++) poolSet[pool[i]] = 1;
+    var scheduler = fsrsApi(cfg);
 
     // 1) 「忘了」强制复现：窗口内必现（硬保证，优先于一切）
     var force = dueTickets(state, drawIndex, poolSet, 'force');
@@ -252,6 +314,48 @@
         takeTicket(state, st);
         state.forceStreak = 0;
         return st.w;
+      }
+    }
+
+    // FSRS 长期到期复习优先于新词。retrievability 越低且逾期越久的卡越靠前。
+    var now = c.now == null ? Date.now() : c.now;
+    var dueReviews = pool.filter(function (word) {
+      var rec = state.words[word];
+      return rec && rec.fsrs && rec.m !== MARKS.UNSEEN && fsrsDue(rec) <= now && word !== c.avoid;
+    });
+    if (dueReviews.length) {
+      dueReviews.sort(function (a, b) {
+        var dueDifference = fsrsDue(state.words[a]) - fsrsDue(state.words[b]);
+        if (dueDifference !== 0) return dueDifference;
+        var cardA = hydrateFsrsCard(state.words[a].fsrs);
+        var cardB = hydrateFsrsCard(state.words[b].fsrs);
+        return retrievalOf(scheduler, cardA, now) - retrievalOf(scheduler, cardB, now);
+      });
+      return dueReviews[0];
+    }
+
+    // 复习到期卡之后优先覆盖新词，直到达到用户当日目标。
+    var today = c.today || todayKey(c.now == null ? undefined : new Date(c.now));
+    var day = state.daily[today] || emptyDay();
+    var goal = Number(state.settings && state.settings.goal) || Number(cfg.APP && cfg.APP.dailyGoal) || 120;
+    if (day.draws < goal) {
+      var unseen = pool.filter(function (word) {
+        var rec = state.words[word];
+        return (!rec || rec.m === MARKS.UNSEEN) && word !== c.avoid;
+      });
+      if (unseen.length) {
+        var unseenWeights = unseen.map(function (word) {
+          return weightOf(state, word, metas && metas[word], cfg, c);
+        });
+        var unseenTotal = unseenWeights.reduce(function (sum, weight) { return sum + weight; }, 0);
+        if (unseenTotal > 0) {
+          var unseenRoll = rng() * unseenTotal;
+          for (var u = 0; u < unseen.length; u++) {
+            unseenRoll -= unseenWeights[u];
+            if (unseenRoll <= 0) return unseen[u];
+          }
+        }
+        return unseen[Math.floor(rng() * unseen.length)];
       }
     }
 
@@ -330,7 +434,7 @@
     var drawIndex = c.drawIndex == null ? state.drawIndex : c.drawIndex;
 
     var prev = {
-      s: rec.s, m: rec.m, k: rec.k, kStart: rec.kStart,
+      s: rec.s, m: rec.m, k: rec.k, kStart: rec.kStart, fsrs: rec.fsrs ? clone(rec.fsrs) : null,
       fz: rec.fz, fb: rec.fb, pool: rec.pool, last: rec.last, t: rec.t
     };
     var prevMark = rec.m;
@@ -345,6 +449,14 @@
       day: dayKey,
       prevDay: state.daily[dayKey] ? clone(state.daily[dayKey]) : null
     };
+
+    var scheduler = fsrsApi(cfg);
+    if (scheduler) {
+      var library = typeof globalThis !== 'undefined' ? globalThis.FSRS : null;
+      var fsrsCard = hydrateFsrsCard(rec.fsrs) || library.createEmptyCard(new Date(c.now || Date.now()));
+      var rating = FSRS_GRADES[mark] || 1;
+      rec.fsrs = scheduler.repeat(fsrsCard, new Date(c.now || Date.now()))[rating].card;
+    }
 
     rec.s = (rec.s || 0) + 1;
     rec.m = mark;
@@ -433,6 +545,7 @@
     rec.pool = e.prev.pool;
     rec.last = e.prev.last;
     rec.t = e.prev.t;
+    rec.fsrs = e.prev.fsrs ? clone(e.prev.fsrs) : null;
     state.queue = e.prevQueue;
     state.drawIndex = e.prevDrawIndex;
     if (e.prevDay) state.daily[e.day] = e.prevDay;
@@ -552,8 +665,21 @@
         fb: Math.max(0, Number(r.fb) || 0),
         pool: pool,
         last: Number.isFinite(Number(r.last)) ? Number(r.last) : -1,
-        t: Number(r.t) || 0
+        t: Number(r.t) || 0,
+        fsrs: r.fsrs && typeof r.fsrs === 'object' && r.fsrs.due
+          ? r.fsrs
+          : null
       };
+    }
+
+    // v1/v2 老档无 FSRS 卡片时按历史标记播种。日后重载直接复用卡片，迁移可重复安全执行。
+    var scheduler = fsrsApi(cfg);
+    if (scheduler) {
+      for (var word in st.words) {
+        if (!Object.prototype.hasOwnProperty.call(st.words, word)) continue;
+        var record = st.words[word];
+        if (!record.fsrs) record.fsrs = seedFsrsCard(record.m, record.t || st.updatedAt || base.updatedAt, scheduler);
+      }
     }
 
     st.queue = Array.isArray(raw.queue)
