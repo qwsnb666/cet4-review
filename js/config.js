@@ -129,6 +129,12 @@
     ]
   };
 
+  // FSRS 参数集中配置。ts-fsrs 其余默认值（21 权重、短期学习步骤、禁用 fuzz 等）保持上游默认。
+  var FSRS = {
+    request_retention: 0.95,
+    maximum_interval: 3
+  };
+
   var MEANING_POS = {
     n: '名', v: '动', vt: '及物动', vi: '不及物动', adj: '形', adv: '副', prep: '介',
     conj: '连', pron: '代', num: '数', art: '冠', aux: '助', int: '叹', abbr: '缩写',
@@ -140,6 +146,7 @@
     MARK_KEY: MARK_KEY,
     WEIGHTS: WEIGHTS,
     APP: APP,
+    FSRS: FSRS,
     MEANING_POS: MEANING_POS
   };
 });
