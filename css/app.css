@@ -439,6 +439,69 @@ button {
 }
 .icon-btn:hover { background: var(--bg-surface-3); }
 
+/* ── TASK-020 顶部快捷栏：悬浮胶囊坞（两端统一） ───────────────────────
+   1. 悬浮：坞自带半透明毛玻璃 + 轻阴影 + hairline，与顶栏/页面背景分层，不贴边直排；
+   2. 圆角成体系：坞外圆 = 胶囊（--radius-full），内边距 4px → 键内圆同样取胶囊，
+      同心圆规则（外圆 − 内边距 = 内圆）下两端不出现「方角顶在圆角上」；
+   3. 图标 + 文字：每键两行（图标 / 11px 短标签），热区 ≥44px；
+   4. 状态反馈：按压 scale(0.94) + 底色（120ms），抽屉/弹层打开时 .is-active 高亮。
+   只改顶部快捷栏的视觉形态；倒计时徽章、左侧面板、卡片区一律不动。 */
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-full);
+  background: var(--glass-bg-thick);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator), var(--shadow-card);
+}
+
+.dock .icon-btn {
+  width: auto;
+  min-width: 58px;
+  height: auto;
+  min-height: 44px;
+  padding: 5px 10px 4px;
+  display: inline-grid;
+  grid-auto-flow: row;
+  align-content: center;
+  justify-items: center;
+  gap: 1px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--label);
+  font-size: 17px;
+  line-height: 1.15;
+}
+
+.dock .icon-btn:hover { background: var(--fill-4); }
+
+/* 按压反馈：微缩放 + 底色，120ms（--duration-press），克制不炫 */
+.dock .icon-btn:active {
+  background: var(--fill-3);
+  transform: scale(0.94);
+}
+
+/* 激活态：统计 / 设置抽屉或弹层打开时高亮（与分段控件 is-active 同一套蓝） */
+.dock .icon-btn.is-active,
+.dock .icon-btn.is-active:hover {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+.dock .icon-btn.is-active .icon-btn__label { color: var(--accent-text); }
+
+.icon-btn__label {
+  display: block;
+  font-size: var(--text-caption2);
+  line-height: 1.2;
+  letter-spacing: 0;
+  color: var(--label-meta);
+  white-space: nowrap;
+}
+
 /* ─────────────────────────────── 布局 ─────────────────────────────── */
 
 .layout {
@@ -1399,13 +1462,19 @@ kbd {
   .brand__txt h1 { font-size: 18px; }
   .topbar__tools {
     margin-left: 0;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--space-2);
+    display: flex;
     width: 100%;
   }
-  /* 按键间距留足（8px）+ 热区 ≥44px */
-  .topbar__tools .icon-btn { width: 100%; height: var(--control-height); min-height: 44px; }
+  /* TASK-020：手机端胶囊坞独占一行，5 键等分（minmax(0,1fr)）——
+     宽度由网格分配，任何手机宽度都不会被挤出屏幕或截断（TASK-017 零溢出口径不变） */
+  .dock {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+  }
+  /* 按键撑满格子 + 热区 ≥44px；左右内边距收窄，保证 320 宽下标签也不换行 */
+  .dock .icon-btn { width: 100%; min-width: 0; padding: 5px 2px 4px; }
   #btnSettings { display: inline-grid; }
   /* TASK-017 ④：手机端删去时间 / 倒计时徽章（电脑端保留） */
   .countdown { display: none; }
@@ -1434,6 +1503,23 @@ kbd {
   .app[data-sheet="settings"] .panel .stat--stats,
   .app[data-sheet="settings"] .panel .sheet__more { display: none; }
   .app[data-sheet="stats"] .sheet__more { display: block; width: 100%; }
+
+  /* TASK-020：抽屉展开时，胶囊坞继续悬浮在抽屉之上。
+     否则全屏抽屉（z-index 40）会把顶栏整个盖住，「打开时对应键高亮」在手机端根本看不见。
+     做法：抽屉展开时顶栏只留胶囊坞（品牌行收起）、自身材质关掉，让坞的毛玻璃直接糊在抽屉内容上；
+     抽屉内容整体下移一个坞高，标题栏与「完成」键不被遮挡。
+     抽屉的开合行为、收纳语义、只显示对应一半的规则一律不变（TASK-017 成果不回退）。 */
+  .app[data-sheet] .topbar {
+    z-index: 50;
+    padding: var(--space-2);
+    gap: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  .app[data-sheet] .brand { display: none; }
+  .app[data-sheet] .panel { padding-top: 76px; }   /* 坞高 52 + 顶栏上下内边距 16 + 8 间隙 */
 
   .sheet__head {
     display: flex;
@@ -1508,6 +1594,8 @@ kbd {
   .ipa__btn:active,
   .linkbtn:active,
   .reveal:active { transform: none; }
+  /* TASK-020：胶囊坞按键的按压缩放同样要退（它的选择器更具体，必须单独覆盖） */
+  .dock .icon-btn:active { transform: none; }
 }
 
 /* 降低透明度偏好：退回不透明材质（HIG / tokens.json 同口径） */
@@ -1521,6 +1609,18 @@ kbd {
     backdrop-filter: none;
   }
   .card-ghost { display: none !important; }
+  /* TASK-020：胶囊坞同样退回不透明纯色（blur 关掉后仍要看得清文字，不透字） */
+  .dock {
+    background: var(--bg-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* TASK-020 低端机 / 旧内核降级：backdrop-filter 不可用时胶囊坞退回纯色，
+   不做模糊也绝不白屏、不透字（与 .topbar 的兜底同一口径） */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .dock { background: var(--bg-surface); }
 }
 
 /* ══════════════════════════════════════════════════════════════════════
