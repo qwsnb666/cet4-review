@@ -113,7 +113,11 @@
     /** 5 天冲刺窗口：从首次打开起算 5 × 24h。若已知真实考试时间，填 ISO 字符串覆盖。 */
     sprintDays: 5,
     sprintDeadline: null,  // 例：'2026-12-12T09:00:00+08:00'
-    dailyGoal: 120,        // 今日目标词数（可在 UI 里改，存 localStorage）
+    dailyNewLimit: 125,
+    dailyReviewLimit: 200,
+    newWordOrder: 'frequency',
+    preset: 'sprint',
+    dailyGoal: 325,        // 今日目标词数（可在 UI 里改，存 localStorage）
     undoDepth: 30,
     dailyKeepDays: 60,
     tts: {
@@ -132,7 +136,10 @@
   // FSRS 参数集中配置。ts-fsrs 其余默认值（21 权重、短期学习步骤、禁用 fuzz 等）保持上游默认。
   var FSRS = {
     request_retention: 0.95,
-    maximum_interval: 3
+    maximum_interval: 3,
+    enable_short_term: false,
+    learning_steps: [],
+    relearning_steps: []
   };
 
   var MEANING_POS = {
