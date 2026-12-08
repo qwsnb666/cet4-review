@@ -59,6 +59,15 @@
           </span>
           <span class="icon-btn__label">导出</span>
         </button>
+        <!-- TASK-037：相似词键。默认带 hidden —— 数据未到位 / 读取失败时不显示、
+             也不占坞内格子（不挤压其他键），由 ui.js 读到数据后取消隐藏。
+             图标：Lucide git-compare（ISC，路径原样取自 lucide-static，仅 stroke-width 统一 1.5）。 -->
+        <button class="icon-btn" id="btnSimilar" type="button" title="相似词（形近 / 近义并排对比）" aria-label="相似词" hidden>
+          <span class="icon-btn__icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M13 6h3a2 2 0 0 1 2 2v7" /><path d="M11 18H8a2 2 0 0 1-2-2V9" /></svg>
+          </span>
+          <span class="icon-btn__label">相似词</span>
+        </button>
         <button class="icon-btn" id="btnTheme" type="button" title="切换深色 / 浅色（快捷键 D）" aria-label="切换主题">
           <!-- 主题键沿用现逻辑（单图标随主题态切换：浅色显 sun、深色显 moon），
                由 applyTheme() 写 data-icon，CSS 决定显哪一枚；见回执说明。 -->
@@ -440,9 +449,32 @@
   </form>
 </dialog>
 
+<!-- 相似词目录栏（TASK-037）：目录（形近 / 近义两页签）→ 点一行进并排对比。
+     内容全部由 ui.js 在数据到位后填充；数据缺失时入口键本身 hidden，弹层不会被打开。
+     返回路径：对比视图「‹ 目录」→ 目录「完成」→ 刷卡主屏（两步内回到刷卡）。 -->
+<dialog class="dlg dlg--wide sim" id="similarDlg" aria-label="相似词">
+  <div class="dlg__body sim__body">
+    <header class="sim__head">
+      <button class="pill-btn pill-btn--ghost sim__back" id="simBack" type="button" hidden>‹ 目录</button>
+      <h2 class="sim__title" id="simTitle">相似词</h2>
+      <button class="pill-btn pill-btn--ghost" id="simClose" type="button">完成</button>
+    </header>
+    <div class="seg sim__tabs" id="simTabs" role="tablist" aria-label="相似词分类">
+      <button type="button" class="seg__btn" data-simtab="form" role="tab">形近</button>
+      <button type="button" class="seg__btn" data-simtab="meaning" role="tab">近义</button>
+    </div>
+    <div class="dlg__scroll sim__scroll" id="simScroll">
+      <ul class="sim__list" id="simList"></ul>
+      <p class="sim__empty" id="simEmpty" hidden>这一类暂时没有组。</p>
+      <div class="sim__compare" id="simCompare" hidden></div>
+    </div>
+  </div>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="data/words-data.js"></script>
+<script src="data/similar-data.js"></script>
 <script src="js/config.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ui.js"></script>
