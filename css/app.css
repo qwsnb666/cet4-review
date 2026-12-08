@@ -804,6 +804,113 @@ button {
 }
 .poolinfo b { color: var(--label); font-weight: 600; font-variant-numeric: tabular-nums; }
 
+/* ── TASK-029 结构准备：双配额设置 + 双配额今日进度 ─────────────────
+   开工前提未满足（设置键名以 TASK-026 的 Codex 回执清单为准，清单未落地），
+   因此 index.html 里这两块都带 hidden（全局 [hidden]{display:none!important} 生效），
+   这里只备好样式与手机端热区，不改任何现有选择器，不动胶囊坞几何。
+   落地后由本岗去掉 hidden、补 ui.js 绑定；数字一律由设置值写入，样式里不写死任何数值。 */
+.quota__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: 10px;
+  min-width: 0;
+}
+.quota__label {
+  font-size: var(--text-footnote);
+  color: var(--label);
+  min-width: 0;
+}
+.quota__stepper {
+  flex: none;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--fill-3);
+  width: 176px;
+  max-width: 100%;
+}
+.quota__btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  border-radius: 9px;
+  font-size: var(--text-body);
+  line-height: 1;
+  cursor: pointer;
+  min-height: 30px;
+  min-width: 44px;
+}
+.quota__btn:active { background: var(--fill-1); }
+.quota__btn:focus-visible,
+.quota__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.quota__input {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  min-width: 0;
+  width: 100%;
+  padding: 7px 4px;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  color: var(--label);
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+[data-theme="dark"] .quota__input { background: var(--system-gray2); }
+.quota__hint {
+  margin: 8px 0 0;
+  font-size: var(--text-caption2);
+  line-height: 1.45;
+  color: var(--label-2);
+}
+
+.quota-progress {
+  display: grid;
+  gap: 6px;
+  margin-top: var(--space-3);
+  min-width: 0;
+}
+.quota-progress__row {
+  display: grid;
+  grid-template-columns: 2.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-caption1);
+  color: var(--label-2);
+}
+.quota-progress__bar {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--fill-3);
+  overflow: hidden;
+}
+.quota-progress__fill {
+  display: block;
+  width: 0;                    /* 宽度由 ui.js 按「已出 ÷ 配额」写 transform / width，样式不写死 */
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.quota-progress__fill--review { background: var(--system-green); }
+.quota-progress__num {
+  color: var(--label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.quota-progress__total {
+  margin: 2px 0 0;
+  font-size: var(--text-caption1);
+  color: var(--label-2);
+}
+
 /* ─────────────────────────────── 舞台 ─────────────────────────────── */
 
 .stage { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
@@ -1444,6 +1551,9 @@ kbd {
   .ipa__btn { min-height: 44px; padding: 6px 14px; }
   .reveal { min-height: 44px; }
   .switch { min-height: 44px; }
+  /* TASK-029 结构准备：双配额步进键 / 数值框在触屏上同样 ≥44px 热区 */
+  .quota__btn { min-height: 44px; }
+  .quota__input { min-height: 44px; }
   /* 二期（UI ⑥）：触屏设备没有键盘，整行键盘提示全部隐藏。
      手机是最缺垂直空间的一端，这两行白占的地方直接还给它。 */
   .hints span { display: none; }
@@ -1566,6 +1676,11 @@ kbd {
   .panel .seg__btn { min-height: 44px; }
   .panel .pill-btn { min-height: 44px; }
   .panel .switch { min-height: 44px; }
+  /* TASK-029 结构准备：抽屉里的双配额步进键 / 数值框 ≥44px；
+     步进器在窄抽屉里按内容收窄（minmax(0,1fr)），不撑出横向溢出 */
+  .panel .quota__btn { min-height: 44px; }
+  .panel .quota__input { min-height: 44px; }
+  .panel .quota__stepper { width: 176px; max-width: 60%; }
 
   .stage { gap: var(--space-2); }
   .flip { height: clamp(360px, 55vh, 460px); }
