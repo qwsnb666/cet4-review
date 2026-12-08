@@ -1605,11 +1605,13 @@ kbd {
     width: 100%;
   }
   /* TASK-020：手机端胶囊坞独占一行，5 键等分（minmax(0,1fr)）——
-     宽度由网格分配，任何手机宽度都不会被挤出屏幕或截断（TASK-017 零溢出口径不变） */
+     宽度由网格分配，任何手机宽度都不会被挤出屏幕或截断（TASK-017 零溢出口径不变）
+     TASK-037：列数改由 ui.js 按「当前可见键数」写 --dock-cols（数据未到位时仍是 5，
+     相似词键出现后变 6），键宽由网格重新等分，不挤压任何键、不产生横向溢出。 */
   .dock {
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--dock-cols, 5), minmax(0, 1fr));
     gap: 2px;
   }
   /* 按键撑满格子 + 热区 ≥44px；左右内边距收窄，保证 320 宽下标签也不换行 */
@@ -2084,4 +2086,160 @@ kbd {
   .spell { padding: var(--space-4); min-height: 0; }
   .spell__box { width: 28px; height: 38px; font-size: var(--text-subhead); }
   .dlg__scroll { padding: var(--space-3) var(--space-4) var(--space-4); }
+}
+
+/* ─────────────────────────── TASK-037 相似词目录栏 ───────────────────────────
+   形态：弹层内「目录（形近 / 近义两页签）→ 并排对比」两级。
+   手机端一组一屏、组内词纵向并排卡；桌面宽屏（≥900px）横向并排。
+   词与词之间用「左侧色带 + 序号徽章」区隔，方便横向对照；色带只用系统色做识别，
+   不用三档标记色（绿/橙/红），避免和「认识/模糊/忘了」语义混淆。
+   全部颜色走既有令牌，双主题自动跟随；热区 ≥44px；不产生横向溢出。 */
+.sim { max-height: min(88vh, 780px); }
+.sim__body { max-height: min(88vh, 780px); }
+
+.sim__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--hairline) solid var(--separator);
+}
+.sim__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-title3);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--label);
+  /* 窄屏（320）下标题不许折行：宁可缩字号（见下方 ≤420 规则），再不够才省略 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sim__head .pill-btn { flex: none; min-height: 44px; }
+
+.sim__tabs { margin: var(--space-3) var(--space-4) 0; }
+.sim__tabs .seg__btn { min-height: 44px; }
+
+/* 滚动区：弹层自身是毛玻璃，数据区用不透明底（与统计 / 导出弹层同口径） */
+.sim__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  background: var(--bg-surface);
+}
+
+.sim__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sim__row {
+  width: 100%;
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px var(--space-4);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator);
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--duration-press) var(--ease-default),
+    background-color var(--duration-fast) var(--ease-default);
+}
+.sim__row:hover { background: var(--bg-surface-3); }
+.sim__row:active { transform: scale(var(--press-scale)); }
+.sim__words {
+  font-size: var(--text-body);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+.sim__count {
+  font-size: var(--text-caption1);
+  font-variant-numeric: tabular-nums;
+  color: var(--label-2);
+  white-space: nowrap;
+}
+
+.sim__empty { margin: var(--space-4) 0; font-size: var(--text-footnote); color: var(--label-3); }
+.sim__lead { margin: 0 0 var(--space-3); font-size: var(--text-caption1); color: var(--label-2); }
+
+.sim__cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+
+.sim__card {
+  --sim-band: var(--accent);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--separator);
+  border-left: 4px solid var(--sim-band);
+}
+.sim__card:nth-child(2) { --sim-band: var(--system-indigo); }
+.sim__card:nth-child(3) { --sim-band: var(--system-teal); }
+.sim__card:nth-child(4) { --sim-band: var(--system-purple); }
+.sim__card:nth-child(n + 5) { --sim-band: var(--system-orange); }
+
+.sim__cardhead { display: flex; align-items: center; gap: var(--space-2); }
+.sim__idx {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: var(--text-caption2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: var(--sim-band);
+}
+.sim__word {
+  margin: 0;
+  font-size: var(--text-title3);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+.sim__ipa {
+  margin: 6px 0 var(--space-2);
+  font-size: var(--text-footnote);
+  color: var(--label-2);
+  overflow-wrap: anywhere;
+}
+.sim__ipa b { font-weight: 600; color: var(--label-meta); }
+
+.sim__meaning { display: flex; flex-direction: column; gap: var(--space-2); }
+.sim__meaning .posgroup { padding: 10px var(--space-3); background: var(--bg-surface); }
+.sim__meaning .sense { font-size: var(--text-subhead); }
+
+.sim__freq {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-caption1);
+  font-variant-numeric: tabular-nums;
+  color: var(--label-2);
+}
+
+/* 桌面宽屏：组内词横向并排（手机端保持纵向一组一屏） */
+@media (min-width: 900px) {
+  .sim__cards { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; }
+}
+
+/* 极窄屏（≤420，320 兜底）：标题栏收紧，保证「‹ 目录 / 标题 / 完成」一行不折行；
+   热区仍 ≥44px（只收左右内边距，不动 min-height） */
+@media (max-width: 420px) {
+  .sim__head { gap: 6px; padding: var(--space-2) var(--space-3); }
+  .sim__title { font-size: var(--text-body); }
+  .sim__head .pill-btn { padding: 8px 14px; }
 }
