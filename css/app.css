@@ -467,6 +467,11 @@ button {
   scrollbar-width: thin;
 }
 
+/* ── TASK-017 手机端收纳：桌面端一律不显示这几个节点（电脑端布局与改造前完全一致） ── */
+.sheet__head,
+.sheet__more { display: none; }
+#btnSettings { display: none; }   /* 设置键只在手机端出现；电脑端设置仍在左侧面板 */
+
 /* 苹果「分组卡片」：白底 + 大圆角 + hairline */
 .stat {
   padding: var(--space-4);
@@ -1364,10 +1369,12 @@ kbd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
-  .stat:first-child { grid-column: 1 / -1; }
-  .stat:first-child .ring { margin: var(--space-3) auto; }
-  .stat:first-child .markbar { max-width: 420px; margin-left: auto; margin-right: auto; }
-  .stat:first-child .legend { max-width: 420px; margin: 0 auto; }
+  /* TASK-017：面板首个子节点换成了手机端抽屉标题栏（电脑/平板不显示），
+     这里改按 .stat--today 选中「今日」卡，平板布局与改造前逐像素一致 */
+  .stat--today { grid-column: 1 / -1; }
+  .stat--today .ring { margin: var(--space-3) auto; }
+  .stat--today .markbar { max-width: 420px; margin-left: auto; margin-right: auto; }
+  .stat--today .legend { max-width: 420px; margin: 0 auto; }
   .flip { height: clamp(380px, 56vh, 500px); }
 }
 
@@ -1379,16 +1386,72 @@ kbd {
   .topbar {
     top: 0;
     border-radius: var(--radius-lg);
-    padding: var(--space-2) var(--space-3);
-    flex-wrap: wrap;
+    /* TASK-017 ③④：顶部区加大 + 按键零溢出。
+       顶栏改两行：上行品牌、下行 5 个按键等分网格（minmax(0,1fr)），
+       宽度由网格分配，任何手机宽度都不会被挤出屏幕或截断。 */
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+    padding: var(--space-3);
   }
   .brand__mark { width: 40px; height: 40px; border-radius: 9px; font-size: 13px; }
   .brand__txt h1 { font-size: 18px; }
-  .topbar__tools { margin-left: auto; }
-  .countdown { padding: 5px 10px; }
-  .countdown__label { display: none; }
-  .countdown { grid-template-areas: "value day"; }
-  .panel { grid-template-columns: 1fr; }
+  .topbar__tools {
+    margin-left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-2);
+    width: 100%;
+  }
+  /* 按键间距留足（8px）+ 热区 ≥44px */
+  .topbar__tools .icon-btn { width: 100%; height: var(--control-height); min-height: 44px; }
+  #btnSettings { display: inline-grid; }
+  /* TASK-017 ④：手机端删去时间 / 倒计时徽章（电脑端保留） */
+  .countdown { display: none; }
+
+  /* TASK-017 ①②：统计与设置不再常驻主界面。
+     整块面板变成全屏抽屉，默认不渲染；点顶部 📊 / ⚙ 才展开，并只显示对应的那一半。 */
+  .panel {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    order: 0;
+    display: none;
+    flex-direction: column;
+    /* ≤980 的 .panel 是两列网格并带 align-items:start；改 flex 后必须显式拉满，
+       否则抽屉里的卡片会缩成内容宽（改造中实测发现，已修） */
+    align-items: stretch;
+    gap: var(--space-3);
+    max-height: none;
+    padding: var(--space-4);
+    background: var(--bg-canvas);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .app[data-sheet] .panel { display: flex; }
+  .app[data-sheet="stats"] .panel .stat--settings { display: none; }
+  .app[data-sheet="settings"] .panel .stat--stats,
+  .app[data-sheet="settings"] .panel .sheet__more { display: none; }
+  .app[data-sheet="stats"] .sheet__more { display: block; width: 100%; }
+
+  .sheet__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .sheet__title {
+    margin: 0;
+    font-size: var(--text-title3);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  /* 抽屉里的可点按控件统一 ≥44px 热区（不依赖 pointer:coarse，窄窗口也达标） */
+  .panel .seg__btn { min-height: 44px; }
+  .panel .pill-btn { min-height: 44px; }
+  .panel .switch { min-height: 44px; }
+
   .stage { gap: var(--space-2); }
   .flip { height: clamp(360px, 55vh, 460px); }
   .face--front { padding: var(--space-6) var(--space-4); }
