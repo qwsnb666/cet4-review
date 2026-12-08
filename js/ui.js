@@ -104,6 +104,9 @@
     meanings: $('meanings'),
     revealBtn: $('revealBtn'),
     backMeta: $('backMeta'),
+    // ── TASK-040：卡内相似词（背面释义区下方） ──
+    cardSim: $('cardSim'),
+    cardSimBody: $('cardSimBody'),
     actions: document.querySelector('.actions'),
     empty: $('empty'),
     emptyTitle: $('emptyTitle'),
@@ -208,6 +211,7 @@
   var current = null;
   var flipped = false;
   var meaningConcealed = false;
+  var cardSimHas = false;      // TASK-040：当前卡是否有相似词（无则整块隐藏，不留占位）
   var locked = false;
   var lastAction = Date.now();
   var saveTimer = null;
@@ -671,10 +675,90 @@
     fillMeanings(el.meanings, meaning);
   }
 
+  /* ------------------------------------------------------------------ 卡内相似词（TASK-040） */
+
+  /**
+   * 取「主要中文含义」：数据来源 = 主词库 data/words-data.js 里 words[].meaning 字段（经 byWord 查），
+   * 取第一个词性分组的第一个义项；查不到该词时返回空（调用方只显示词形，不报错）。
+   */
+  function mainGlossOf(word) {
+    var meta = byWord[word];
+    if (!meta || !meta.meaning) return null;
+    var groups = parseMeaning(meta.meaning);
+    if (!groups.length) return null;
+    var g = groups[0];
+    var text = g.senses && g.senses.length ? g.senses[0] : '';
+    if (!text) return null;
+    return { pos: posLabel(g.pos), text: text, full: String(meta.meaning) };
+  }
+
+  /**
+   * 卡片背面「相似词」小节：列出同组其他词的词形 + 主要中文含义，按关系类型（形近 / 近义）分组标注。
+   * 当前词不在任何组里 → 整块隐藏、不留占位；当前词本身不列；同组多词全列。
+   * 数据来自已接线的 window.CET4_SIMILAR（data/similar-data.js），本函数不读任何新数据文件。
+   */
+  function renderCardSimilar(word) {
+    if (!el.cardSim || !el.cardSimBody) return;
+    var slot = SIM.ready && SIM.byWord ? SIM.byWord[word] : null;
+    var types = ['form', 'meaning'].filter(function (t) {
+      return !!(slot && slot[t] && slot[t].length);
+    });
+    el.cardSimBody.textContent = '';
+    if (!types.length) {
+      cardSimHas = false;
+      el.cardSim.hidden = true;
+      return;
+    }
+    types.forEach(function (t) {
+      var group = document.createElement('div');
+      group.className = 'card-sim__group';
+
+      var tag = document.createElement('span');
+      tag.className = 'card-sim__tag card-sim__tag--' + t;
+      tag.textContent = SIM_TYPE_LABEL[t];
+      group.appendChild(tag);
+
+      var ul = document.createElement('ul');
+      ul.className = 'card-sim__list';
+      slot[t].forEach(function (other) {
+        var li = document.createElement('li');
+        li.className = 'card-sim__item';
+
+        var w = document.createElement('b');
+        w.className = 'card-sim__word';
+        w.textContent = other;
+        li.appendChild(w);
+
+        var gloss = mainGlossOf(other);
+        if (gloss) {
+          var g = document.createElement('span');
+          g.className = 'card-sim__gloss';
+          if (gloss.pos) {
+            var p = document.createElement('i');
+            p.className = 'card-sim__pos';
+            p.textContent = gloss.pos;
+            g.appendChild(p);
+          }
+          g.appendChild(document.createTextNode(gloss.text));
+          li.appendChild(g);
+          li.title = gloss.full;   // 悬停可看完整释义（触屏不依赖它）
+        }
+        ul.appendChild(li);
+      });
+      group.appendChild(ul);
+      el.cardSimBody.appendChild(group);
+    });
+    cardSimHas = true;
+    el.cardSim.hidden = meaningConcealed;
+  }
+
   function setConcealed(concealed) {
     meaningConcealed = !!concealed;
     if (el.meanings) el.meanings.classList.toggle('is-concealed', meaningConcealed);
     if (el.revealBtn) el.revealBtn.hidden = !meaningConcealed;
+    // TASK-040：释义被遮挡时相似词一并隐藏（相似词带中文含义，避免泄义）；
+    // 当前词没有相似词时（cardSimHas=false）始终隐藏，不留占位。
+    if (el.cardSim) el.cardSim.hidden = meaningConcealed || !cardSimHas;
   }
 
   function resetFlip() {
@@ -726,6 +810,7 @@
     if (el.backWord) el.backWord.textContent = meta.word;
     if (el.backIpa) el.backIpa.textContent = meta.uk || meta.us || '';
     renderMeanings(meta.meaning);
+    renderCardSimilar(w);   // TASK-040：背面相似词（resetFlip→setConcealed 会按遮挡态决定显示）
     if (el.backMeta) {
       el.backMeta.textContent = 'rank #' + meta.rank + ' · ' + meta.section + ' · 真题句频 ' + meta.freq +
         ' · 已遇 ' + (ENG.recOf(state, w, false).s || 0) + ' 次';
@@ -1762,6 +1847,7 @@
     source: '',            // 'demo' | 'global' | 'data/similar.json' | 'similar.json'
     groups: [],            // 归一化后的全部组（按首词字母序）
     byType: { form: [], meaning: [] },
+    byWord: null,          // TASK-040：词 → { form: [...], meaning: [...] }（卡内展示用）
     tab: 'form',
     view: 'list',          // 'list' | 'compare'
     groupIndex: -1,
@@ -1817,6 +1903,24 @@
     el.dock.style.setProperty('--dock-cols', String(n));
   }
 
+  /**
+   * TASK-040：词 → { form: [同组其他词…], meaning: [同组其他词…] }。
+   * 同类型多组命中同一个词时合并去重；当前词本身不列；顺序按组内原顺序。
+   */
+  function buildSimWordIndex(groups) {
+    var idx = Object.create(null);
+    groups.forEach(function (g) {
+      g.words.forEach(function (w) {
+        var slot = idx[w] || (idx[w] = { form: [], meaning: [] });
+        g.words.forEach(function (other) {
+          if (other === w) return;
+          if (slot[g.type].indexOf(other) === -1) slot[g.type].push(other);
+        });
+      });
+    });
+    return idx;
+  }
+
   /** 数据到位：归一化 → 分类 → 显示入口。返回 false 表示这份数据不可用（入口继续隐藏）。 */
   function applySimilar(raw, source) {
     var groups = normalizeSimilar(raw);
@@ -1824,12 +1928,15 @@
     SIM.groups = groups;
     SIM.byType = { form: [], meaning: [] };
     groups.forEach(function (g) { SIM.byType[g.type].push(g); });
+    SIM.byWord = buildSimWordIndex(groups);   // TASK-040：卡内展示用的词 → 同组其他词索引
     SIM.source = source;
     SIM.ready = true;
     SIM.tab = SIM.byType.form.length ? 'form' : 'meaning';
     SIM.view = 'list';
     SIM.groupIndex = -1;
     showSimilarEntry(true);
+    // 数据可能是异步到位（http 下 fetch）：当前卡已渲染过就补渲染一次卡内相似词
+    if (typeof current === 'string' && current) renderCardSimilar(current);
     return true;
   }
 
