@@ -1210,6 +1210,81 @@ button {
   line-height: 1.5;
 }
 
+/* ── TASK-040：卡内相似词（背面释义区下方，手机端优先、紧凑） ─────────
+   只用既有设计令牌，深浅色自动适配；长释义靠 overflow-wrap 换行，不撑出卡片。
+   整块由 ui.js 控制 hidden：当前词没有相似词时不显示、不留占位。 */
+.card-sim {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--separator);
+  min-width: 0;
+}
+.card-sim__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-caption1);
+  font-weight: 600;
+  color: var(--label-2);
+}
+.card-sim__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.card-sim__group {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.card-sim__tag {
+  flex: none;
+  margin-top: 1px;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: var(--fill-4);
+  color: var(--label-meta);
+  font-size: var(--text-caption2);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.card-sim__tag--form { background: var(--accent-tint); color: var(--accent-text); }
+.card-sim__tag--meaning { background: var(--state-known-tint); color: var(--state-known-text); }
+.card-sim__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.card-sim__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-footnote);
+  line-height: 1.45;
+}
+.card-sim__word {
+  flex: none;
+  font-weight: 600;
+  color: var(--label);
+}
+.card-sim__gloss {
+  min-width: 0;
+  color: var(--label-2);
+  overflow-wrap: anywhere;
+}
+.card-sim__pos {
+  font-style: normal;
+  font-size: var(--text-caption2);
+  color: var(--label-meta);
+  margin-right: 4px;
+}
+
 /* ── 动态模糊：预模糊层交叉淡入 ───────────────────────────────────
    做法：一张盖在卡片上的 backdrop-filter 层，模糊半径恒定（--motion-blur），
    动画只改 opacity —— 没有任何逐帧 filter 数值动画，合成器可直接处理。
