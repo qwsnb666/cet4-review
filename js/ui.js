@@ -64,10 +64,23 @@
     coverage: $('coverage'),
     weakCount: $('weakCount'),
     todayTime: $('todayTime'),
-    dailyPlan: $('dailyPlan'),
     segSection: $('segSection'),
     segMode: $('segMode'),
     segGoal: $('segGoal'),
+    // ── TASK-029：双配额设置 + 今日进度构成 ──
+    quotaNewInput: $('quotaNewInput'),
+    quotaNewDec: $('quotaNewDec'),
+    quotaNewInc: $('quotaNewInc'),
+    quotaReviewInput: $('quotaReviewInput'),
+    quotaReviewDec: $('quotaReviewDec'),
+    quotaReviewInc: $('quotaReviewInc'),
+    segPreset: $('segPreset'),
+    segNewOrder: $('segNewOrder'),
+    quotaNewNum: $('quotaNewNum'),
+    quotaNewFill: $('quotaNewFill'),
+    quotaReviewNum: $('quotaReviewNum'),
+    quotaReviewFill: $('quotaReviewFill'),
+    quotaTotal: $('quotaTotal'),
     optAutoSpeak: $('optAutoSpeak'),
     optShowMeaning: $('optShowMeaning'),
     poolSize: $('poolSize'),
@@ -149,6 +162,27 @@
    * 其它包用 'cet4-v2::state::v1::pack:<id>'。本单只落 cet4 一包，不做切换 UI。
    */
   var PACK_ID = String((APP && APP.packId) || 'cet4');
+
+  /**
+   * TASK-029：双配额的界面口径（经理裁定，续单 §一.2）。
+   * 只约束界面输入与钳制；设置键名一律是 RESULT-026-Codex.md 终版清单里的
+   * settings.dailyNewLimit / settings.dailyReviewLimit，接口走 ENG.quotaSettings(state,cfg)。
+   */
+  var QUOTA = {
+    new: { key: 'dailyNewLimit', min: 0, max: 300, step: 5 },
+    review: { key: 'dailyReviewLimit', min: 0, max: 500, step: 10 }
+  };
+  var PRESETS = ['sprint', 'longTerm'];          // settings.preset 取值
+  var NEW_ORDERS = ['frequency', 'random'];      // settings.newWordOrder 取值
+
+  /** 把任意输入夹到 [min,max] 并按步长取整（界面层钳制，不改 engine） */
+  function snapQuota(kind, value) {
+    var q = QUOTA[kind];
+    var n = Number(value);
+    if (!isFinite(n)) n = q.min;
+    n = Math.round(n / q.step) * q.step;
+    return Math.max(q.min, Math.min(q.max, n));
+  }
   function packKey(packId) {
     var id = String(packId || PACK_ID);
     return id === 'cet4' ? APP.storageKey : APP.storageKey + '::pack:' + id;
@@ -357,9 +391,17 @@
     var validSection = APP.sections.some(function (x) { return x.id === s.section; });
     if (!validSection) s.section = 'all';
     if (s.mode !== 'weak' && s.mode !== 'random') s.mode = 'random';
-    s.goal = [60, 120, 200].indexOf(Number(s.goal)) >= 0 ? Number(s.goal) : APP.dailyGoal;
+    // TASK-029：settings.goal 保留过渡（经理裁定不删），但不再被三档按钮钳成 60/120/200；
+    // 界面改配额时会把 goal 同步成两配额之和，旧存档里的 60/120/200 原样保留。
+    s.goal = Number.isFinite(Number(s.goal)) && Number(s.goal) >= 0 ? Math.floor(Number(s.goal)) : APP.dailyGoal;
     s.showMeaning = s.showMeaning !== false;
     s.autoSpeak = s.autoSpeak === true;
+    // TASK-029：双配额键由 engine 补默认值（quotaSettings），界面只做范围钳制与取值白名单
+    var limits = ENG.quotaSettings(state, CFG);
+    s.dailyNewLimit = snapQuota('new', limits.dailyNewLimit);
+    s.dailyReviewLimit = snapQuota('review', limits.dailyReviewLimit);
+    if (NEW_ORDERS.indexOf(s.newWordOrder) < 0) s.newWordOrder = 'frequency';
+    if (PRESETS.indexOf(s.preset) < 0) s.preset = 'sprint';
   }
 
   function saveNow() {
@@ -421,8 +463,10 @@
 
   function buildCtx(extra) {
     var d = state.daily[todayKey()];
-    var dp = ENG.dailyPlan(state, CFG);
-    var reviewOver = !!(dp.plan && d && d.reviewWords > dp.plan.reviewCap);
+    // TASK-029：原按 D1–D5 阶梯表（ENG.dailyPlan）判「复习超上限」，随 dailyPlan 展示一并退役；
+    // 现在只用设置里的每日复习量（settings.dailyReviewLimit，经 ENG.quotaSettings 读取）。
+    var limits = ENG.quotaSettings(state, CFG);
+    var reviewOver = !!(d && d.reviewWords > limits.dailyReviewLimit);
     return Object.assign({
       drawIndex: state.drawIndex,
       baseMean: baseMean,
@@ -502,6 +546,11 @@
     if (el.weakCount) el.weakCount.textContent = s.weakPool;
     if (el.todayTime) el.todayTime.textContent = formatMinutes(s.today.ms);
 
+    // TASK-029：今日进度构成「新词 x/配额 · 复习 y/配额」+ 总进度（两配额之和）。
+    // 分通道计数取 engine 的 today.newWords / today.reviewWords（界面不另数）；
+    // 总进度取 engine 的 today.goal / today.ratio；配额取 ENG.quotaSettings（设置值本身）。
+    renderQuotaProgress(s);
+
     currentPoolCache = currentPool();
     if (el.poolSize) el.poolSize.textContent = currentPoolCache.length;
     // 二期：记一份「今日弱词池规模」快照，供统计里的弱词数量变化用（自二期起记）
@@ -509,13 +558,31 @@
       var k = todayKey();
       if (state.ext.dailyWeak[k] !== s.weakPool) state.ext.dailyWeak[k] = s.weakPool;
     }
-    var dp = ENG.dailyPlan(state, CFG);
-    if (el.dailyPlan) {
-      el.dailyPlan.textContent = dp.plan
-        ? 'D' + dp.info.dayIndex + ' · 新词 ' + dp.plan.newWords + ' · 复习 ≤' + dp.plan.reviewCap
-        : '—';
-    }
     return s;
+  }
+
+  /**
+   * TASK-029：双配额进度块。数字全部来自设置值与 engine 统计，界面不写死任何数字。
+   * 进度条宽度 = 已出 ÷ 配额（配额为 0 时条留空，不做除零）。
+   */
+  function renderQuotaProgress(s) {
+    if (!el.quotaNewNum && !el.quotaReviewNum) return;
+    var limits = ENG.quotaSettings(state, CFG);
+    var newDone = s.today.newWords || 0;
+    var reviewDone = s.today.reviewWords || 0;
+    if (el.quotaNewNum) el.quotaNewNum.textContent = newDone + ' / ' + limits.dailyNewLimit;
+    if (el.quotaReviewNum) el.quotaReviewNum.textContent = reviewDone + ' / ' + limits.dailyReviewLimit;
+    if (el.quotaNewFill) {
+      el.quotaNewFill.style.width = (limits.dailyNewLimit > 0
+        ? Math.min(1, newDone / limits.dailyNewLimit) * 100 : 0).toFixed(2) + '%';
+    }
+    if (el.quotaReviewFill) {
+      el.quotaReviewFill.style.width = (limits.dailyReviewLimit > 0
+        ? Math.min(1, reviewDone / limits.dailyReviewLimit) * 100 : 0).toFixed(2) + '%';
+    }
+    if (el.quotaTotal) {
+      el.quotaTotal.textContent = '总进度 ' + s.today.draws + ' / ' + s.today.goal + ' 词';
+    }
   }
 
   function renderCountdown() {
@@ -656,13 +723,23 @@
     if (el.actions) el.actions.hidden = true;
     if (el.chips) el.chips.hidden = true;
     if (el.empty) el.empty.hidden = false;
-    if (el.emptyTitle) el.emptyTitle.textContent = isWeak ? '弱词池不足' : '这个板块没有可抽的词';
-    if (el.emptyText) {
-      el.emptyText.textContent = isWeak
-        ? '弱词池里不到 5 个词（忘了立即入池；模糊要连续 2 次才入池）。先切回随机模式刷几轮，弱词会自动积累。'
-        : '该板块当前没有可用词，请切换板块。';
+    // TASK-029：两配额都为 0 时给配额口径的空态（文案不写死任何数字）
+    var limits = ENG.quotaSettings(state, CFG);
+    var noQuota = limits.dailyNewLimit + limits.dailyReviewLimit === 0;
+    if (el.emptyTitle) {
+      el.emptyTitle.textContent = noQuota ? '今日配额为 0' : (isWeak ? '弱词池不足' : '这个板块没有可抽的词');
     }
-    if (el.emptyAction) el.emptyAction.textContent = isWeak ? '切回随机模式' : '切到混合板块';
+    if (el.emptyText) {
+      el.emptyText.textContent = noQuota
+        ? '每日新词量与每日复习量都是 0，今天不出词；在「每日配额」里调高即可继续。'
+        : (isWeak
+          ? '弱词池里不到 5 个词（忘了立即入池；模糊要连续 2 次才入池）。先切回随机模式刷几轮，弱词会自动积累。'
+          : '该板块当前没有可用词，请切换板块。');
+    }
+    if (el.emptyAction) {
+      el.emptyAction.textContent = isWeak ? '切回随机模式' : '切到混合板块';
+      el.emptyAction.hidden = noQuota;   // 配额为 0 时切板块 / 切模式都无济于事，不给无效按钮
+    }
   }
 
   function hideEmpty() {
@@ -670,6 +747,7 @@
     if (el.actions) el.actions.hidden = false;
     if (el.chips) el.chips.hidden = false;
     if (el.empty) el.empty.hidden = true;
+    if (el.emptyAction) el.emptyAction.hidden = false;   // TASK-029：空态按钮的隐藏只在空态期间生效
   }
 
   /* ------------------------------------------------------------------ 出词 */
@@ -936,6 +1014,25 @@
         b.classList.toggle('is-active', Number(b.dataset.goal) === state.settings.goal);
       });
     }
+    // TASK-029：预设 / 新词顺序 / 两个配额输入框与设置值同步
+    var limits = ENG.quotaSettings(state, CFG);
+    if (el.segPreset) {
+      Array.prototype.forEach.call(el.segPreset.querySelectorAll('[data-preset]'), function (b) {
+        b.classList.toggle('is-active', b.dataset.preset === limits.preset);
+      });
+    }
+    if (el.segNewOrder) {
+      Array.prototype.forEach.call(el.segNewOrder.querySelectorAll('[data-order]'), function (b) {
+        b.classList.toggle('is-active', b.dataset.order === limits.newWordOrder);
+      });
+    }
+    // 正在输入时不覆盖用户敲的内容（change 事件里再落值）
+    if (el.quotaNewInput && document.activeElement !== el.quotaNewInput) {
+      el.quotaNewInput.value = String(limits.dailyNewLimit);
+    }
+    if (el.quotaReviewInput && document.activeElement !== el.quotaReviewInput) {
+      el.quotaReviewInput.value = String(limits.dailyReviewLimit);
+    }
     if (el.optAutoSpeak) el.optAutoSpeak.checked = !!state.settings.autoSpeak;
     if (el.optShowMeaning) el.optShowMeaning.checked = !!state.settings.showMeaning;
   }
@@ -967,6 +1064,56 @@
 
   function setGoal(goal) {
     state.settings.goal = goal;
+    updateActiveButtons();
+    renderStats();
+    save();
+  }
+
+  /* ---- TASK-029：双配额 / 预设 / 新词顺序 ---- */
+
+  /** 过渡键 settings.goal 跟随两配额之和（经理裁定：保留过渡、不删） */
+  function syncGoalWithQuotas() {
+    var limits = ENG.quotaSettings(state, CFG);
+    state.settings.goal = limits.dailyNewLimit + limits.dailyReviewLimit;
+  }
+
+  /**
+   * 改配额：写 settings.dailyNewLimit / dailyReviewLimit（RESULT-026 终版键名）。
+   * 只落设置值；当天未出部分的重排由 engine 在下一次出词时按签名变化完成，界面不碰队列。
+   */
+  function setQuota(kind, value) {
+    var q = QUOTA[kind];
+    if (!q) return;
+    var v = snapQuota(kind, value);
+    if (state.settings[q.key] !== v) {
+      state.settings[q.key] = v;
+      syncGoalWithQuotas();
+      renderStats();
+      save();
+      // 两配额都归零时当前卡已无配额可出，立即切到空态；
+      // 其余情况保持当前卡不动，下一次出词时 engine 按新签名只重排未出部分。
+      var lim = ENG.quotaSettings(state, CFG);
+      if (lim.dailyNewLimit + lim.dailyReviewLimit === 0) {
+        current = null;
+        if (isSpell()) { spellWord = null; presentSpell(); } else presentNext();
+      }
+    }
+    updateActiveButtons();   // 输入框回显（步进到边界时也把显示夹回来）
+  }
+
+  /** 切预设：走 engine 的 setPreset(state,preset,packId,cfg)，按词包存 settings.packPresets */
+  function setPreset(preset) {
+    if (PRESETS.indexOf(preset) < 0) return;
+    ENG.setPreset(state, preset, PACK_ID, CFG);
+    updateActiveButtons();
+    renderStats();
+    save();
+  }
+
+  /** 新词顺序：settings.newWordOrder = frequency | random */
+  function setNewOrder(order) {
+    if (NEW_ORDERS.indexOf(order) < 0) return;
+    state.settings.newWordOrder = order;
     updateActiveButtons();
     renderStats();
     save();
@@ -1692,6 +1839,50 @@
       el.segGoal.addEventListener('click', function (e) {
         var btn = e.target.closest('[data-goal]');
         if (btn) setGoal(Number(btn.dataset.goal));
+      });
+    }
+
+    // TASK-029：双配额步进器 / 输入框、预设分段、新词顺序分段
+    if (el.quotaNewDec) {
+      el.quotaNewDec.addEventListener('click', function () {
+        setQuota('new', state.settings.dailyNewLimit - QUOTA.new.step);
+      });
+    }
+    if (el.quotaNewInc) {
+      el.quotaNewInc.addEventListener('click', function () {
+        setQuota('new', state.settings.dailyNewLimit + QUOTA.new.step);
+      });
+    }
+    if (el.quotaReviewDec) {
+      el.quotaReviewDec.addEventListener('click', function () {
+        setQuota('review', state.settings.dailyReviewLimit - QUOTA.review.step);
+      });
+    }
+    if (el.quotaReviewInc) {
+      el.quotaReviewInc.addEventListener('click', function () {
+        setQuota('review', state.settings.dailyReviewLimit + QUOTA.review.step);
+      });
+    }
+    if (el.quotaNewInput) {
+      el.quotaNewInput.addEventListener('change', function () {
+        setQuota('new', el.quotaNewInput.value);
+      });
+    }
+    if (el.quotaReviewInput) {
+      el.quotaReviewInput.addEventListener('change', function () {
+        setQuota('review', el.quotaReviewInput.value);
+      });
+    }
+    if (el.segPreset) {
+      el.segPreset.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-preset]');
+        if (btn) setPreset(btn.dataset.preset);
+      });
+    }
+    if (el.segNewOrder) {
+      el.segNewOrder.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-order]');
+        if (btn) setNewOrder(btn.dataset.order);
       });
     }
 
