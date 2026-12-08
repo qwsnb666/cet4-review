@@ -1,19 +1,10 @@
 /**
- * CET-4 单词复习站 V2 — 抽词 / 复习节奏引擎（纯函数，无 DOM、无存储）
- * ---------------------------------------------------------------------------
- * 算法口径 = GLM《RESULT-008-GLM-算法审》§1–§5，权重数值全部读 CET4Config.WEIGHTS：
- *
- *   weight = base(freq) × markMult × sectionMult × decay × 忘了连击加成
- *   base   = 1 / (1 + freq/100)
- *   decay  = 距上次抽中 1 抽内 ×0 → 2–5 ×0.3 → 6–15 ×0.6 → 16+ ×1.0
- *   cap    = 全库 base 均值 × 10
- *
- * 两套复习机制同时启用：
- *   forceReplay   —— 标「忘了」后 3–5 抽内强制复现（硬保证，走 due 队列）
- *   intervalLadder—— 答对后的梯度间隔（软预约：忘了→模糊 10–15、模糊连击 8–12、
- *                    模糊→认识 40–60、认识连击 80–120）
- *
- * 本文件零 DOM、零存储、随机源可注入，Node 可直接 require 跑自测。
+ * TASK-026: persistent daily dual-channel queue, no DOM or direct storage access.
+ * The UI serializes state into the existing per-pack localStorage key.
+ * FSRS only computes intervals; draw-count tickets exclusively handle short replays.
+ * Weak pending = UNKNOWN, or FUZZY with fz >= 2; KNOWN exits immediately.
+ * Queue/limit ideas: Anki (AGPL); balancing idea: FSRS Helper (MIT ecosystem).
+ * Independent implementation; no upstream queue source copied.
  */
 (function (root, factory) {
   // 页面维持 file:// 离线加载：在解析器执行期间同步插入本地 UMD，确保 ui.js 启动前可用。
@@ -34,14 +25,14 @@
   // 认识来源的巩固票仍按概率抽，避免队列垄断出词。0.6 为原值。
   var SOFT_QUEUE_PROB = 0.6;
   var FORCE_STREAK_CAP = 10;    // 护栏：连续 force 复现超过 10 张 → 插 1 张加权随机词
-  var FSRS_GRADES = { 1: 1, 2: 2, 3: 3 };
+  var FSRS_GRADES = { 1: 3, 2: 2, 3: 1 }; // 认识→Good，模糊→Hard，忘了→Again
   var cachedScheduler = null;
   var cachedSchedulerOptions = '';
 
-  function fsrsApi(cfg) {
+  function fsrsApi(cfg, legacy) {
     var library = typeof globalThis !== 'undefined' ? globalThis.FSRS : null;
     if (!library || typeof library.fsrs !== 'function') return null;
-    var options = cfg && cfg.FSRS ? cfg.FSRS : {};
+    var options = Object.assign({}, cfg && cfg.FSRS || {}, legacy ? {enable_short_term:true,learning_steps:['1m','10m'],relearning_steps:['10m']} : {enable_short_term:false,learning_steps:[],relearning_steps:[]});
     var key = JSON.stringify(options);
     if (!cachedScheduler || key !== cachedSchedulerOptions) {
       cachedScheduler = library.fsrs(options);
@@ -154,7 +145,11 @@
         showMeaning: true,     // 翻卡后是否直接显示释义
         autoSpeak: false,
         accent: 'uk',
-        goal: 120
+        dailyNewLimit: 125,
+        dailyReviewLimit: 200,
+        newWordOrder: 'frequency',
+        preset: 'sprint',
+        goal: 325
       }
     };
   }
@@ -240,150 +235,158 @@
 
   /* ------------------------------------------------------------------ 抽词 */
 
-  function dueTickets(state, drawIndex, poolSet, kind) {
-    var out = [];
-    for (var i = 0; i < state.queue.length; i++) {
-      var t = state.queue[i];
-      if (t.kind === kind && t.due <= drawIndex && poolSet[t.w]) out.push(t);
-    }
-    out.sort(function (a, b) { return a.due - b.due; });
-    return out;
-  }
-
-  function pickAmong(tickets, rng, spread) {
-    var k = Math.min(tickets.length, Math.max(1, spread || 1));
-    return tickets[Math.floor(rng() * k)];
-  }
-
-  /** 抽中后把票从队列移除：跳过该词时不再死循环弹同一张强制票 */
-  function takeTicket(state, t) {
-    var i = state.queue.indexOf(t);
-    if (i >= 0) state.queue.splice(i, 1);
-  }
-
-  /**
-   * 抽下一个词（加权随机 + 到期队列）。
-   * @param {string[]} pool      可用词池（已按板块/模式过滤）
-   * @param {object}   state
-   * @param {object}   cfg
-   * @param {function} rng       [0,1) 随机源
-   * @param {object}   ctx       { drawIndex, baseMean, reviewOver, avoid }
-   * @param {object}   metas     word -> { s, f }
-   * @returns {string|null}
+  /** Persistent quota picker. The existing UI serializes dailyQueue with state.
+   * A repeated request after reload returns current until applyMark or explicit avoid.
+   * Skips consume a presentation slot; issued records are never reordered.
+   * Review overflow is deferred via reviewDeferrals, never by mutating fsrs.due.
    */
   function pickWord(pool, state, cfg, rng, ctx, metas) {
     if (!pool || !pool.length) return null;
     var c = ctx || {};
-    var drawIndex = c.drawIndex == null ? state.drawIndex : c.drawIndex;
-
-    var poolSet = Object.create(null);
-    for (var i = 0; i < pool.length; i++) poolSet[pool[i]] = 1;
-    var scheduler = fsrsApi(cfg);
-
-    // 1) 「忘了」强制复现：窗口内必现（硬保证，优先于一切）
-    var force = dueTickets(state, drawIndex, poolSet, 'force');
-    if (force.length) {
-      // 护栏（TASK-014）：连续 force 复现超过 10 张 → 本抽强制插 1 张加权随机词，
-      // force 票**不消耗**（下一抽回到 force 队列），避免连续复现把节奏锁死。
-      if ((state.forceStreak || 0) > FORCE_STREAK_CAP) {
-        state.forceStreak = 0;
-      } else {
-        var ft = pickAmong(force, rng, 3);
-        takeTicket(state, ft);
-        state.forceStreak = (state.forceStreak || 0) + 1;
-        return ft.w;
-      }
-    }
-
-    // 2) 梯度间隔软预约（TASK-014）
-    //    模糊来源的 soft 票（8–12 抽窗口）到期**确定性必现**——治 SOFT_QUEUE_PROB=0.6
-    //    导致「到期也可能不出现」的根因；
-    //    认识来源的巩固票（vagueToKnown / knownStreak）仍按概率抽，
-    //    否则队列会垄断出词，3000 抽只碰得到 47 个词（实测），覆盖崩盘。
-    var soft = dueTickets(state, drawIndex, poolSet, 'soft');
-    if (soft.length) {
-      var fuzzyDue = soft.filter(function (t) { return t.m === MARKS.FUZZY; });
-      if (fuzzyDue.length) {
-        var fz = pickAmong(fuzzyDue, rng, 3);
-        takeTicket(state, fz);
-        state.forceStreak = 0;
-        return fz.w;
-      }
-      if (rng() < SOFT_QUEUE_PROB) {
-        var st = pickAmong(soft, rng, 3);
-        takeTicket(state, st);
-        state.forceStreak = 0;
-        return st.w;
-      }
-    }
-
-    // FSRS 长期到期复习优先于新词。retrievability 越低且逾期越久的卡越靠前。
     var now = c.now == null ? Date.now() : c.now;
-    var dueReviews = pool.filter(function (word) {
-      var rec = state.words[word];
-      return rec && rec.fsrs && rec.m !== MARKS.UNSEEN && fsrsDue(rec) <= now && word !== c.avoid;
-    });
-    if (dueReviews.length) {
-      dueReviews.sort(function (a, b) {
-        var dueDifference = fsrsDue(state.words[a]) - fsrsDue(state.words[b]);
-        if (dueDifference !== 0) return dueDifference;
-        var cardA = hydrateFsrsCard(state.words[a].fsrs);
-        var cardB = hydrateFsrsCard(state.words[b].fsrs);
-        return retrievalOf(scheduler, cardA, now) - retrievalOf(scheduler, cardB, now);
-      });
-      return dueReviews[0];
+    var day = c.today || todayKey(new Date(now));
+    var opt = quotaSettings(state, cfg);
+    var q = state.dailyQueue;
+    if (!q || q.day !== day) {
+      var stats = state.daily[day] || emptyDay();
+      q = state.dailyQueue = {
+        day: day, pending: [], issued: [], counts: {}, graduated: {}, channels: {},
+        used: { new: Number(stats.newWords) || 0, review: Number(stats.reviewWords) || 0 }
+      };
     }
-
-    // 复习到期卡之后优先覆盖新词，直到达到用户当日目标。
-    var today = c.today || todayKey(c.now == null ? undefined : new Date(c.now));
-    var day = state.daily[today] || emptyDay();
-    var goal = Number(state.settings && state.settings.goal) || Number(cfg.APP && cfg.APP.dailyGoal) || 120;
-    if (day.draws < goal) {
-      var unseen = pool.filter(function (word) {
-        var rec = state.words[word];
-        return (!rec || rec.m === MARKS.UNSEEN) && word !== c.avoid;
-      });
-      if (unseen.length) {
-        var unseenWeights = unseen.map(function (word) {
-          return weightOf(state, word, metas && metas[word], cfg, c);
-        });
-        var unseenTotal = unseenWeights.reduce(function (sum, weight) { return sum + weight; }, 0);
-        if (unseenTotal > 0) {
-          var unseenRoll = rng() * unseenTotal;
-          for (var u = 0; u < unseen.length; u++) {
-            unseenRoll -= unseenWeights[u];
-            if (unseenRoll <= 0) return unseen[u];
-          }
+    var weakMode = state.settings.mode === 'weak';
+    var inPool = new Set(pool);
+    var sig = JSON.stringify([opt, pool, weakMode]);
+    var drawIndex = c.drawIndex == null ? state.drawIndex : c.drawIndex;
+    function eligible(w) {
+      return inPool.has(w) && !q.graduated[w] && (q.counts[w] || 0) < 3;
+    }
+    // 兼容签名里没有练习模式的旧队列。
+    if (q.current && !c.avoid && (q.signature === sig || q.signature === JSON.stringify([opt, pool]))) {
+      return q.current.w;
+    }
+    q.current = null;
+    var tickets = new Map();
+    state.queue.forEach(function (ticket) {
+      if (eligible(ticket.w)) tickets.set(ticket.w, ticket);
+    });
+    var weakPlanExhausted = weakMode && tickets.size > 0 && !q.pending.some(function (item) {
+      return eligible(item.w) && item.w !== c.avoid;
+    });
+    if (q.signature !== sig || weakPlanExhausted) {
+      q.signature = sig;
+      var n = [], r = [], reviewTickets = [], newTickets = [];
+      var deferrals = state.reviewDeferrals || (state.reviewDeferrals = {});
+      var deferredToday = q.deferred || {};
+      pool.forEach(function (w) {
+        if (!eligible(w)) return;
+        var rec = state.words[w];
+        if (tickets.has(w)) {
+          // 兼容当日直接调用 applyMark、尚无每日清单的首见记录。
+          var firstSeenToday = rec && rec.s === 1 && todayKey(new Date(rec.t)) === day;
+          var channel = q.channels[w] || (firstSeenToday ? 'new' : 'review');
+          q.channels[w] = channel;
+          (channel === 'new' ? newTickets : reviewTickets).push(w);
+        } else if (!rec || rec.m === MARKS.UNSEEN) {
+          n.push(w);
+        } else if ((!deferrals[w] || deferrals[w] <= now || deferredToday[w] === deferrals[w]) &&
+                   (weakMode || fsrsDue(rec) <= now || (!rec.fsrs && rec.m !== MARKS.KNOWN))) {
+          r.push(w);
         }
-        return unseen[Math.floor(rng() * unseen.length)];
+      });
+      n.sort(function(a,b){var x=metas&&metas[a]||{},y=metas&&metas[b]||{};return String(x.s||'').localeCompare(String(y.s||''))||(Number(y.f)||0)-(Number(x.f)||0)||a.localeCompare(b);});
+      if(opt.newWordOrder==='random') for(var i=n.length-1;i>0;i--){var j=Math.floor(rng()*(i+1)),t=n[i];n[i]=n[j];n[j]=t;}
+      function urgency(w){var f=state.words[w].fsrs;return f?(now-new Date(f.last_review||f.due).getTime())/(Math.max(1,Number(f.scheduled_days)||1)*86400000):Infinity;}
+      r.sort(function(a,b){return urgency(b)-urgency(a)||fsrsDue(state.words[a])-fsrsDue(state.words[b]);});
+      var available = Math.max(0, opt.dailyNewLimit + opt.dailyReviewLimit - q.used.new - q.used.review);
+      var reviewLimit = Math.min(available, Math.max(0, opt.dailyReviewLimit - q.used.review));
+      var byTicketDue = function (a, b) { return tickets.get(a).due - tickets.get(b).due; };
+      reviewTickets = reviewTickets.sort(byTicketDue).slice(0, reviewLimit);
+      var take = Math.min(reviewLimit - reviewTickets.length, r.length);
+      if (!weakMode) {
+        q.deferred = deferredToday;
+        r.forEach(function (w, i) {
+          if (i < take) {
+            delete deferrals[w];
+            delete deferredToday[w];
+          } else {
+            var due = now + (1 + (i - take) % opt.maximum_interval) * 86400000;
+            deferrals[w] = deferredToday[w] = due;
+          }
+        });
+      }
+      r = r.slice(0, take).concat(reviewTickets);
+      var newLimit = available - r.length;
+      newTickets = newTickets.sort(byTicketDue).slice(0, newLimit);
+      n = n.slice(0, newLimit - newTickets.length).concat(newTickets);
+      q.pending = [];
+      var total = n.length + r.length, weight = n.length, credit = 0;
+      var newIndex = 0, reviewIndex = 0;
+      while (newIndex < n.length || reviewIndex < r.length) {
+        credit += weight;
+        var useNew = newIndex < n.length && (reviewIndex === r.length || credit >= total / 2);
+        if (useNew) credit -= total;
+        var w = useNew ? n[newIndex++] : r[reviewIndex++];
+        var ch = useNew ? 'new' : 'review';
+        q.channels[w] = ch;
+        q.pending.push({ w: w, channel: ch });
       }
     }
-
-    // 3) 加权随机（每次重算；跳过当前词避免原地重抽）
-    state.forceStreak = 0;
-    var candidates = pool;
-    if (c.avoid && pool.length > 1) {
-      candidates = pool.filter(function (w) { return w !== c.avoid; });
-      if (!candidates.length) candidates = pool;
+    function earliestTicket(channel, due) {
+      var earliest;
+      tickets.forEach(function (ticket) {
+        if (ticket.w === c.avoid || ticket.due > due) return;
+        if (q.channels[ticket.w] !== channel) return;
+        if (!earliest || ticket.due < earliest.due) earliest = ticket;
+      });
+      return earliest;
     }
-
-    var weights = new Array(candidates.length), sum = 0;
-    for (var j = 0; j < candidates.length; j++) {
-      var wv = weightOf(state, candidates[j], metas && metas[candidates[j]], cfg, c);
-      weights[j] = wv;
-      sum += wv;
+    var index = q.pending.findIndex(function (item) {
+      var ticket = tickets.get(item.w);
+      return eligible(item.w) && item.w !== c.avoid && (!ticket || ticket.due <= drawIndex);
+    });
+    var channel = index < 0 ? null : q.pending[index].channel;
+    var ticket = channel && earliestTicket(channel, drawIndex);
+    if (index < 0 && weakMode) {
+      // 专练池较小时，若只剩等待抽次的词，先练最早的一张，让抽次继续推进。
+      var nextNew = q.pending.some(function (item) { return item.channel === 'new' && eligible(item.w); })
+        && earliestTicket('new', Infinity);
+      var nextReview = q.pending.some(function (item) { return item.channel === 'review' && eligible(item.w); })
+        && earliestTicket('review', Infinity);
+      ticket = nextNew && (!nextReview || nextNew.due <= nextReview.due) ? nextNew : nextReview;
+      if (ticket) index = q.pending.findIndex(function (item) { return item.channel === q.channels[ticket.w]; });
+      if (index >= 0) channel = q.pending[index].channel;
     }
-    if (sum <= 0) return candidates[Math.floor(rng() * candidates.length)];
-
-    var r = rng() * sum;
-    for (var k = 0; k < candidates.length; k++) {
-      r -= weights[k];
-      if (r <= 0) return candidates[k];
+    if (index < 0) return null;
+    var item = q.pending[index];
+    if (ticket) {
+      var reserved = q.pending.findIndex(function (entry) { return entry.w === ticket.w; });
+      // 已给票留位时移除该位置，否则复现占用同通道最后一个未出位置。
+      if (reserved < 0) {
+        for (reserved = q.pending.length - 1; q.pending[reserved].channel !== channel; reserved--) {}
+      }
+      q.pending.splice(reserved, 1);
+      item = { w: ticket.w, channel: channel };
+      state.queue = state.queue.filter(function (t) { return t.w !== ticket.w; });
+    } else {
+      q.pending.splice(index, 1);
     }
-    return candidates[candidates.length - 1];
+    q.counts[item.w] = (q.counts[item.w] || 0) + 1;
+    q.used[item.channel]++;
+    q.issued.push(item);
+    q.current = item;
+    return item.w;
   }
 
-  /* ------------------------------------------------------------------ 标记 */
+  function quotaSettings(state,cfg){
+    var s=state.settings||(state.settings={});
+    // Migration adds quota settings without rewriting legacy goal, records or FSRS cards.
+    if(s.dailyNewLimit==null)s.dailyNewLimit=125;
+    if(s.dailyReviewLimit==null)s.dailyReviewLimit=200;
+    if(!s.preset)s.preset='sprint';if(!s.newWordOrder)s.newWordOrder='frequency';
+    return {dailyNewLimit:Math.max(0,Math.floor(Number(s.dailyNewLimit)||0)),dailyReviewLimit:Math.max(0,Math.floor(Number(s.dailyReviewLimit)||0)),newWordOrder:s.newWordOrder,preset:s.preset,request_retention:s.preset==='longTerm'?0.90:0.95,maximum_interval:s.preset==='longTerm'?180:3};
+  }
+  function setPreset(state,preset,packId,cfg){var p=state.settings.packPresets||(state.settings.packPresets={});p[packId||'cet4']=preset==='longTerm'?'longTerm':'sprint';state.settings.preset=p[packId||'cet4'];return quotaSettings(state,cfg);}
 
   function schedule(state, word, kind, range, mark, rng, cfg) {
     var gap = pickRange(rng, range);
@@ -394,32 +397,6 @@
       state.queue = state.queue.slice(0, QUEUE_CAP);
     }
     void cfg;
-  }
-
-  /* ---- TASK-014：标「认识」只退出短期队列，不清引擎 soft 票 ---- */
-
-  /** 只删该词的 force 票（短期强制复现），soft 票一律保留 */
-  function dropForceTickets(state, word) {
-    state.queue = state.queue.filter(function (t) {
-      return !(t.w === word && t.kind === 'force');
-    });
-  }
-
-  function softTicketOf(state, word) {
-    for (var i = 0; i < state.queue.length; i++) {
-      if (state.queue[i].w === word && state.queue[i].kind === 'soft') return state.queue[i];
-    }
-    return null;
-  }
-
-  /** 追加一张 soft 票（不删任何已有票），并做队列上限裁剪 */
-  function pushSoftTicket(state, word, range, mark, rng) {
-    var gap = pickRange(rng, range);
-    state.queue.push({ w: word, due: state.drawIndex + gap, kind: 'soft', m: mark });
-    if (state.queue.length > QUEUE_CAP) {
-      state.queue.sort(function (a, b) { return a.due - b.due; });
-      state.queue = state.queue.slice(0, QUEUE_CAP);
-    }
   }
 
   /**
@@ -441,6 +418,8 @@
     var wasNew = prevMark === MARKS.UNSEEN;
 
     var entry = {
+      prevDailyQueue:state.dailyQueue?clone(state.dailyQueue):null,
+      prevDeferrals:clone(state.reviewDeferrals||{}),
       w: word,
       mark: mark,
       prev: prev,
@@ -450,7 +429,8 @@
       prevDay: state.daily[dayKey] ? clone(state.daily[dayKey]) : null
     };
 
-    var scheduler = fsrsApi(cfg);
+    if(state.dailyQueue)state.dailyQueue.current=null;
+    var scheduler = fsrsApi({FSRS:quotaSettings(state,cfg)});
     if (scheduler) {
       var library = typeof globalThis !== 'undefined' ? globalThis.FSRS : null;
       var fsrsCard = hydrateFsrsCard(rec.fsrs) || library.createEmptyCard(new Date(c.now || Date.now()));
@@ -463,6 +443,7 @@
     rec.last = drawIndex;
     rec.t = c.now || Date.now();
 
+    if(state.reviewDeferrals)delete state.reviewDeferrals[word];
     var L = W.intervalLadder || {};
     var weak = W.weakPool || {};
 
@@ -472,39 +453,15 @@
       rec.fz = 0;
       rec.fb = 0;
 
-      var spaced = drawIndex - (rec.kStart >= 0 ? rec.kStart : drawIndex);
-      var exiting = rec.pool && rec.k >= (weak.exitStreak || 3) && spaced >= (weak.exitMinInterval || 30);
-      if (exiting) {
-        // 连续 3 次认识且间隔够长 → 出池，并保留一次确认性回访
-        rec.pool = false;
-      }
-
-      // TASK-014：标认识只退出短期队列（删 force 票），**不清引擎 soft 票**
-      dropForceTickets(state, word);
-      var range = (!exiting && prevMark === MARKS.KNOWN)
-        ? (L.knownStreak || [80, 120])
-        : (L.vagueToKnown || [40, 60]);
-      var existing = softTicketOf(state, word);
-      if (!existing) {
-        // 没有 soft 票 → 按阶梯补一张（保证 vagueToKnown 确认性回访 / knownStreak 巩固）
-        pushSoftTicket(state, word, range, mark, rng);
-      } else if (exiting) {
-        // 出池时把这张已有 soft 票的到期日改写为确认回访窗口：
-        // 票不删、不新增（避免同一个词出现两张票导致 10 抽内弹两次），
-        // 但必须落在 vagueToKnown 窗口里，否则「出池后确认性回访」会丢。
-        existing.due = drawIndex + pickRange(rng, L.vagueToKnown || [40, 60]);
-        existing.m = mark;
-      }
-      // 非出池且已有 soft 票：原样保留（这就是「不清 soft 票」）
+      // TASK-026: KNOWN graduates immediately for the remainder of the day.
+      rec.pool=false;
+      state.queue=state.queue.filter(function(t){return t.w!==word;});
+      if(state.dailyQueue&&state.dailyQueue.day===dayKey){state.dailyQueue.graduated[word]=true;state.dailyQueue.pending=state.dailyQueue.pending.filter(function(t){return t.w!==word;});}
     } else if (mark === MARKS.FUZZY) {
       rec.k = 0;
       rec.fz = (rec.fz || 0) + 1;
       if (rec.fz >= (weak.vagueThreshold || 2)) rec.pool = true;
-      if (prevMark === MARKS.UNKNOWN) {
-        schedule(state, word, 'soft', L.forgetToVague || [10, 15], mark, rng, cfg);
-      } else {
-        schedule(state, word, 'soft', L.vagueStreak || [8, 12], mark, rng, cfg);
-      }
+      schedule(state, word, 'soft', L.vagueStreak || [8, 12], mark, rng, cfg);
     } else { // UNKNOWN
       rec.k = 0;
       rec.fz = 0;
@@ -519,7 +476,8 @@
     if (mark === MARKS.KNOWN) day.known++;
     else if (mark === MARKS.FUZZY) day.fuzzy++;
     else day.unknown++;
-    if (wasNew) day.newWords++;
+    var channel=state.dailyQueue&&state.dailyQueue.channels[word];
+    if(channel ? channel==='new' : wasNew) day.newWords++;
     else day.reviewWords++;
 
     state.drawIndex = drawIndex + 1;
@@ -547,6 +505,8 @@
     rec.t = e.prev.t;
     rec.fsrs = e.prev.fsrs ? clone(e.prev.fsrs) : null;
     state.queue = e.prevQueue;
+    state.dailyQueue=e.prevDailyQueue?clone(e.prevDailyQueue):null;
+    state.reviewDeferrals=clone(e.prevDeferrals||{});
     state.drawIndex = e.prevDrawIndex;
     if (e.prevDay) state.daily[e.day] = e.prevDay;
     else delete state.daily[e.day];
@@ -561,13 +521,15 @@
     for (var k in words) {
       if (!Object.prototype.hasOwnProperty.call(words, k)) continue;
       var r = words[k];
-      if (r.pool) weakPool++;
+      if (r.m===MARKS.UNKNOWN||(r.m===MARKS.FUZZY&&r.fz>=2)) weakPool++;
       if (r.m === MARKS.UNSEEN) continue;
       touched++;
       if (r.m === MARKS.KNOWN) known++;
       else if (r.m === MARKS.FUZZY) fuzzy++;
       else if (r.m === MARKS.UNKNOWN) unknown++;
     }
+    var limits=quotaSettings(state);
+    goal=limits.dailyNewLimit+limits.dailyReviewLimit;
     var day = state.daily[todayKeyStr] || emptyDay();
     return {
       total: total,
@@ -588,7 +550,7 @@
         newWords: day.newWords || 0,
         reviewWords: day.reviewWords || 0,
         ms: day.ms || 0,
-        goal: goal || 120,
+        goal: goal,
         ratio: goal ? Math.min(1, day.draws / goal) : 0
       }
     };
@@ -652,7 +614,7 @@
       var r = st.words[k] || {};
       var m = [0, 1, 2, 3].indexOf(Number(r.m)) >= 0 ? Number(r.m) : 0;
       var fz = Math.max(0, Number(r.fz) || 0);
-      var pool = !!r.pool;
+      var pool = m===MARKS.UNKNOWN || (m===MARKS.FUZZY && fz>=threshold);
       if (m === MARKS.UNKNOWN) pool = true;
       else if (m === MARKS.FUZZY && fz >= threshold) pool = true;
       else if (m !== MARKS.FUZZY && m !== MARKS.UNKNOWN) pool = false;
@@ -673,7 +635,7 @@
     }
 
     // v1/v2 老档无 FSRS 卡片时按历史标记播种。日后重载直接复用卡片，迁移可重复安全执行。
-    var scheduler = fsrsApi(cfg);
+    var scheduler = fsrsApi(cfg,true);
     if (scheduler) {
       for (var word in st.words) {
         if (!Object.prototype.hasOwnProperty.call(st.words, word)) continue;
@@ -711,8 +673,11 @@
       };
     }
 
+    st.reviewDeferrals=raw.reviewDeferrals?clone(raw.reviewDeferrals):{};
+    st.dailyQueue=raw.dailyQueue?clone(raw.dailyQueue):null;
     st.undo = [];   // 撤销栈不持久化，避免跨会话撤销导致统计错乱
     st.settings = Object.assign({}, base.settings, raw.settings && typeof raw.settings === 'object' ? raw.settings : {});
+    quotaSettings(st,cfg);
     return st;
   }
 
@@ -734,7 +699,7 @@
       if (mode === 'weak') {
         var r = state.words[w];
         var m = r ? r.m : 0;
-        var inPool = r ? r.pool : false;
+        var inPool = r ? (m===MARKS.UNKNOWN || (m===MARKS.FUZZY && r.fz>=threshold)) : false;
         if (m === MARKS.UNKNOWN) inPool = true;
         else if (m === MARKS.FUZZY && (r.fz || 0) >= threshold) inPool = true;
         if (!inPool) continue;
@@ -745,6 +710,8 @@
   }
 
   return {
+    quotaSettings:quotaSettings,
+    setPreset:setPreset,
     MARKS: MARKS,
     MARK_KEY: MARK_KEY,
     mulberry32: mulberry32,
