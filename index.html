@@ -305,6 +305,14 @@
                 <div class="back__body">
                   <div class="meanings" id="meanings"></div>
                   <button class="reveal" id="revealBtn" type="button" hidden>轻点显示释义</button>
+                  <!-- TASK-040：卡内相似词（主人口径：翻到背面即显示同组相似词 + 主要中文含义）。
+                       数据来自已接线的 data/similar-data.js（window.CET4_SIMILAR），
+                       中文含义按词从主词库 words-data.js 的 meaning 字段查；
+                       当前词没有相似词时整块 hidden，不留空白占位。 -->
+                  <section class="card-sim" id="cardSim" hidden aria-label="相似词">
+                    <h4 class="card-sim__title">相似词</h4>
+                    <div class="card-sim__body" id="cardSimBody"></div>
+                  </section>
                   <p class="back__meta" id="backMeta"></p>
                 </div>
               </div>
