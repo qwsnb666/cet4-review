@@ -502,6 +502,35 @@ button {
   white-space: nowrap;
 }
 
+/* ── TASK-024 胶囊坞图标：Lucide 官方内联 SVG（ISC） ───────────────────
+   只换图标本体：按键几何 / 热区 / 胶囊坞布局（TASK-020 冻结口径）一律不动。
+   图标盒固定 20×20（与原 17px 字符图标的行高基本等高），与 11px 标签上下叠放，
+   五个图标同一尺寸、同一描边，视觉重量一致；颜色走 currentColor，
+   激活态（.is-active）沿用现有高亮，不单独着色。
+   描边 / 圆头线帽 / viewBox 全部写在 SVG 标签属性上（官方画法，未改路径数据）。 */
+.icon-btn__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+
+.icon-btn__icon svg {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* 主题键：sun / moon 两枚图标随主题态切换（applyTheme() 写 data-icon），
+   同一时刻只显示一枚，另一枚 display:none 不占位。 */
+.icon-btn__icon--theme svg { display: none; }
+.icon-btn__icon--theme[data-icon="sun"] .icon-btn__svg--sun,
+.icon-btn__icon--theme[data-icon="moon"] .icon-btn__svg--moon { display: block; }
+
 /* ─────────────────────────────── 布局 ─────────────────────────────── */
 
 .layout {
