@@ -1,0 +1,6 @@
+﻿来源：https://github.com/open-spaced-repetition/ts-fsrs
+npm 包：ts-fsrs@6.0.1
+文件：dist/index.umd.js
+取得日期：2026-12-08
+许可证：MIT，见本目录 LICENSE
+本地 UMD，无 CDN 请求。算法 API 通过 ts-fsrs 的 fsrs().repeat() 调用。
