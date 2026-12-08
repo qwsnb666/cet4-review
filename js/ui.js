@@ -308,14 +308,10 @@
     };
   }
 
-  /** 已学词数（m ≠ UNSEEN）。坏档判定用：原串非空却一个已学词都没有 = 可疑 */
-  function touchedCount(st) {
-    var n = 0;
-    for (var k in st.words) {
-      if (!Object.prototype.hasOwnProperty.call(st.words, k)) continue;
-      if ((st.words[k].m | 0) !== MARKS.UNSEEN) n++;
-    }
-    return n;
+  /** 有效存档可以还没有任何已学词，但核心状态容器必须齐全。 */
+  function hasSnapshotStructure(raw) {
+    return isObj(raw) && isObj(raw.words) && Array.isArray(raw.queue) &&
+      isObj(raw.daily) && isObj(raw.settings);
   }
 
   function loadState() {
@@ -330,7 +326,7 @@
     }
 
     // ── 坏档保护（§五 检查项 1，最高优先）──
-    // 解析失败 / 不是对象 / 属于别的词库包 / 原串非空但 normalize 后 touched=0
+    // 解析失败 / 不是对象 / 属于别的词库包 / 缺少核心状态结构
     // → 原串先备份到 storageKey + "_bak"，本次启动**禁止**落盘覆盖，按新档启动。
     var nonEmpty = !!txt && txt.length > 0;
     var useRaw = raw;
@@ -339,10 +335,11 @@
     else if (nonEmpty && !isObj(raw)) { useRaw = null; reason = '存档结构不是对象'; }
     else if (nonEmpty && isObj(raw.ext) && raw.ext.pack && String(raw.ext.pack) !== PACK_ID) {
       useRaw = null; reason = '存档属于其它词库包（' + raw.ext.pack + '）';
+    } else if (nonEmpty && !hasSnapshotStructure(raw)) {
+      useRaw = null; reason = '存档缺少关键结构';
     }
 
     state = ENG.normalizeState(useRaw, Date.now(), CFG);
-    if (nonEmpty && !reason && touchedCount(state) === 0) reason = '存档非空但没有任何已学词';
 
     if (reason) {
       corruptGuard = true;
@@ -911,7 +908,7 @@
   function applyTheme() {
     var theme = state.settings.theme === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = theme;
-    if (el.themeIcon) el.themeIcon.textContent = theme === 'dark' ? '☾' : '☀';
+    if (el.themeIcon) el.themeIcon.dataset.icon = theme === 'dark' ? 'moon' : 'sun';
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#000000' : '#f5f5f7');
     if (el.btnTheme) el.btnTheme.title = theme === 'dark' ? '切换浅色（D）' : '切换深色（D）';
