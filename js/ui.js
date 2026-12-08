@@ -142,7 +142,19 @@
     spellBoxes: $('spellBoxes'),
     spellInput: $('spellInput'),
     spellMsg: $('spellMsg'),
-    spellSubmit: $('spellSubmit')
+    spellSubmit: $('spellSubmit'),
+    // ── TASK-037：相似词目录栏 ──
+    dock: $('dock'),
+    btnSimilar: $('btnSimilar'),
+    similarDlg: $('similarDlg'),
+    simBack: $('simBack'),
+    simTitle: $('simTitle'),
+    simClose: $('simClose'),
+    simTabs: $('simTabs'),
+    simScroll: $('simScroll'),
+    simList: $('simList'),
+    simEmpty: $('simEmpty'),
+    simCompare: $('simCompare')
   };
 
   /* ------------------------------------------------------------------ 状态 */
@@ -627,10 +639,11 @@
     return groups;
   }
 
-  function renderMeanings(meaning) {
-    if (!el.meanings) return;
+  /** 把释义按「词性 + 义项」渲染进任意容器（刷卡背面与相似词对比卡共用同一套 DOM 结构） */
+  function fillMeanings(node, meaning) {
+    if (!node) return;
     var groups = parseMeaning(meaning);
-    el.meanings.textContent = '';
+    node.textContent = '';
     groups.forEach(function (g) {
       var group = document.createElement('div');
       group.className = 'posgroup';
@@ -649,8 +662,13 @@
         ul.appendChild(li);
       });
       group.appendChild(ul);
-      el.meanings.appendChild(group);
+      node.appendChild(group);
     });
+  }
+
+  function renderMeanings(meaning) {
+    if (!el.meanings) return;
+    fillMeanings(el.meanings, meaning);
   }
 
   function setConcealed(concealed) {
@@ -1686,6 +1704,7 @@
     setDockActive(el.btnSettings, mode === 'settings');
     setDockActive(el.btnExport, !!(el.exportDlg && el.exportDlg.open));
     setDockActive(el.btnHelp, !!(el.helpDlg && el.helpDlg.open));
+    setDockActive(el.btnSimilar, !!(el.similarDlg && el.similarDlg.open));
   }
 
   /** 统计键：手机端展开统计抽屉；电脑端维持二期统计弹层（行为不变） */
@@ -1709,6 +1728,285 @@
     syncDock();
   }
 
+  /* ------------------------------------------------------------------ 相似词目录栏（TASK-037） */
+
+  /**
+   * 数据契约（只读，不得改格式）：
+   *   { "groups": [ { "type": "form" | "meaning", "words": ["adapt", "adopt"] }, ... ] }
+   * 音标 / 释义 / 真题频次一律按词从现有词库（byWord）查，数据文件只存词与分组；
+   * 本模块不写任何数据文件，也不改 words.json / data/ 下的任何现有文件。
+   *
+   * 加载顺序（全部只读、全部容错，失败即隐藏入口）：
+   *   1. window.CET4_SIMILAR —— 与 data/words-data.js 同口径的 JS 包裹版，file:// 双击也能读；
+   *   2. http(s) 下 fetch data/similar.json，失败再试根目录 similar.json（契约里「与 words.json
+   *      同目录」的字面位置；words.json 实际在站点根，故两处都只读探测）。
+   *
+   * file:// 为什么不发请求：实测（outbox/evidence-037/probe-fetch-log.js）浏览器会把
+   * 「fetch 本地 json」记成两条 CORS error 控制台日志——既不「优雅」，也会让既有浏览器实测的
+   * 「无 JS 异常」断言变红（工单明令不许改断言迁就）。所以离线双击口径下只认第 1 条，
+   * 纯 JSON 数据到位前入口保持隐藏。若经理裁定离线也要读纯 JSON，把
+   * SIMILAR_FETCH_ON_FILE 改成 true 即可（代价：数据缺失时多两条控制台报错）。
+   */
+  var SIMILAR_FETCH_ON_FILE = false;
+  var SIMILAR_SOURCES = ['data/similar.json', 'similar.json'];
+
+  /** 内置 3 组样例：仅自测用（URL 带 ?similarDemo=1 才启用），默认不启用、不显示入口。 */
+  var SIMILAR_DEMO_GROUPS = [
+    { type: 'form', words: ['adapt', 'adopt'] },
+    { type: 'form', words: ['employee', 'employer', 'employment'] },
+    { type: 'meaning', words: ['significant', 'essential', 'crucial'] }
+  ];
+
+  var SIM = {
+    ready: false,
+    source: '',            // 'demo' | 'global' | 'data/similar.json' | 'similar.json'
+    groups: [],            // 归一化后的全部组（按首词字母序）
+    byType: { form: [], meaning: [] },
+    tab: 'form',
+    view: 'list',          // 'list' | 'compare'
+    groupIndex: -1,
+    dropped: 0             // 因不在词库 / 重复而被丢弃的词数（只用于自测核对）
+  };
+
+  var SIM_TYPE_LABEL = { form: '形近', meaning: '近义' };
+
+  /** 词键归一：先按原样查词库，查不到再试小写（数据文件里的词大小写不保证一致） */
+  function resolveWordKey(raw) {
+    if (typeof raw !== 'string') return '';
+    var key = raw.trim();
+    if (!key) return '';
+    if (byWord[key]) return key;
+    var lower = key.toLowerCase();
+    return byWord[lower] ? lower : '';
+  }
+
+  /** 契约 -> 内部结构；任何不合契约的组直接丢弃，绝不抛错。返回 null 表示「没有可用数据」。 */
+  function normalizeSimilar(raw) {
+    if (!isObj(raw) || !Array.isArray(raw.groups)) return null;
+    var out = [];
+    raw.groups.forEach(function (g) {
+      if (!isObj(g)) return;
+      var type = g.type === 'form' || g.type === 'meaning' ? g.type : '';
+      if (!type || !Array.isArray(g.words)) return;
+      var ws = [];
+      g.words.forEach(function (w) {
+        var key = resolveWordKey(w);
+        if (!key) { SIM.dropped++; return; }
+        if (ws.indexOf(key) !== -1) { SIM.dropped++; return; }
+        ws.push(key);
+      });
+      if (ws.length < 2) return;   // 单个词没法并排对比，整组丢弃
+      out.push({ type: type, words: ws });
+    });
+    if (!out.length) return null;
+    out.sort(function (a, b) {
+      var x = a.words[0].toLowerCase();
+      var y = b.words[0].toLowerCase();
+      return x < y ? -1 : (x > y ? 1 : 0);
+    });
+    return out;
+  }
+
+  /** 入口可见性 + 坞内列数：列数按「当前可见键数」写 CSS 变量，不挤压任何键 */
+  function showSimilarEntry(on) {
+    if (el.btnSimilar) el.btnSimilar.hidden = !on;
+    if (!el.dock) return;
+    var n = Array.prototype.filter.call(el.dock.querySelectorAll('.icon-btn'), function (b) {
+      return !b.hidden;
+    }).length;
+    el.dock.style.setProperty('--dock-cols', String(n));
+  }
+
+  /** 数据到位：归一化 → 分类 → 显示入口。返回 false 表示这份数据不可用（入口继续隐藏）。 */
+  function applySimilar(raw, source) {
+    var groups = normalizeSimilar(raw);
+    if (!groups) return false;
+    SIM.groups = groups;
+    SIM.byType = { form: [], meaning: [] };
+    groups.forEach(function (g) { SIM.byType[g.type].push(g); });
+    SIM.source = source;
+    SIM.ready = true;
+    SIM.tab = SIM.byType.form.length ? 'form' : 'meaning';
+    SIM.view = 'list';
+    SIM.groupIndex = -1;
+    showSimilarEntry(true);
+    return true;
+  }
+
+  function simTabButtons() {
+    return el.simTabs ? Array.prototype.slice.call(el.simTabs.querySelectorAll('[data-simtab]')) : [];
+  }
+
+  /** 页签：只显示有组的分类（没数据的那一类不留给空壳页签） */
+  function syncSimTabs() {
+    simTabButtons().forEach(function (btn) {
+      var type = btn.dataset.simtab;
+      var n = (SIM.byType[type] || []).length;
+      btn.hidden = n === 0;
+      btn.classList.toggle('is-active', type === SIM.tab);
+      btn.setAttribute('aria-selected', type === SIM.tab ? 'true' : 'false');
+    });
+    if (el.simTabs) el.simTabs.hidden = simTabButtons().every(function (b) { return b.hidden; });
+  }
+
+  function renderSimList() {
+    if (!el.simList) return;
+    el.simList.textContent = '';
+    var list = SIM.byType[SIM.tab] || [];
+    if (el.simEmpty) el.simEmpty.hidden = list.length > 0;
+    list.forEach(function (g, i) {
+      var li = document.createElement('li');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sim__row';
+      btn.dataset.simgroup = String(i);
+
+      var words = document.createElement('span');
+      words.className = 'sim__words';
+      words.textContent = g.words.join(' · ');
+      btn.appendChild(words);
+
+      var count = document.createElement('span');
+      count.className = 'sim__count';
+      count.textContent = g.words.length + ' 词';
+      btn.appendChild(count);
+
+      li.appendChild(btn);
+      el.simList.appendChild(li);
+    });
+  }
+
+  function renderSimCompare(g) {
+    if (!el.simCompare) return;
+    el.simCompare.textContent = '';
+
+    var lead = document.createElement('p');
+    lead.className = 'sim__lead';
+    lead.textContent = SIM_TYPE_LABEL[g.type] + ' · ' + g.words.length + ' 个词并排对照';
+    el.simCompare.appendChild(lead);
+
+    var cards = document.createElement('div');
+    cards.className = 'sim__cards';
+    g.words.forEach(function (w, i) {
+      var meta = byWord[w];
+      if (!meta) return;
+
+      var card = document.createElement('article');
+      card.className = 'sim__card';
+
+      var head = document.createElement('div');
+      head.className = 'sim__cardhead';
+      var idx = document.createElement('span');
+      idx.className = 'sim__idx';
+      idx.textContent = String(i + 1);
+      head.appendChild(idx);
+      var word = document.createElement('h3');
+      word.className = 'sim__word';
+      word.textContent = meta.word;
+      head.appendChild(word);
+      card.appendChild(head);
+
+      var ipa = document.createElement('p');
+      ipa.className = 'sim__ipa';
+      var ukLabel = document.createElement('b');
+      ukLabel.textContent = '英 ';
+      ipa.appendChild(ukLabel);
+      ipa.appendChild(document.createTextNode(meta.uk || '—'));
+      ipa.appendChild(document.createTextNode('  ·  '));
+      var usLabel = document.createElement('b');
+      usLabel.textContent = '美 ';
+      ipa.appendChild(usLabel);
+      ipa.appendChild(document.createTextNode(meta.us || '—'));
+      card.appendChild(ipa);
+
+      var meaning = document.createElement('div');
+      meaning.className = 'sim__meaning';
+      fillMeanings(meaning, meta.meaning);
+      card.appendChild(meaning);
+
+      var freq = document.createElement('p');
+      freq.className = 'sim__freq';
+      freq.textContent = '真题句频 ' + meta.freq + ' · rank #' + meta.rank;
+      card.appendChild(freq);
+
+      cards.appendChild(card);
+    });
+    el.simCompare.appendChild(cards);
+  }
+
+  /** 回到目录视图（对比视图的唯一返回动作） */
+  function showSimList() {
+    SIM.view = 'list';
+    SIM.groupIndex = -1;
+    if (el.simTitle) el.simTitle.textContent = '相似词';
+    if (el.simBack) el.simBack.hidden = true;
+    if (el.simCompare) el.simCompare.hidden = true;
+    if (el.simList) el.simList.hidden = false;
+    syncSimTabs();
+    renderSimList();
+    if (el.simScroll) el.simScroll.scrollTop = 0;
+  }
+
+  function openSimGroup(index) {
+    var list = SIM.byType[SIM.tab] || [];
+    var g = list[index];
+    if (!g) return;
+    SIM.view = 'compare';
+    SIM.groupIndex = index;
+    if (el.simTitle) el.simTitle.textContent = SIM_TYPE_LABEL[g.type] + '词对比';
+    if (el.simBack) el.simBack.hidden = false;
+    if (el.simList) el.simList.hidden = true;
+    if (el.simEmpty) el.simEmpty.hidden = true;
+    if (el.simTabs) el.simTabs.hidden = true;
+    if (el.simCompare) el.simCompare.hidden = false;
+    renderSimCompare(g);
+    if (el.simScroll) el.simScroll.scrollTop = 0;
+  }
+
+  function openSimilarDlg() {
+    if (!SIM.ready || !el.similarDlg) return;
+    showSimList();
+    if (!el.similarDlg.open) el.similarDlg.showModal();
+    syncDock();
+  }
+
+  function closeSimilarDlg() {
+    if (el.similarDlg && el.similarDlg.open) el.similarDlg.close();
+  }
+
+  /** 数据加载：命中即显示入口；全部落空则保持隐藏（不报错、不留空壳） */
+  function loadSimilar() {
+    showSimilarEntry(false);   // 先按「无数据」摆好坞内列数，数据到位再重排
+
+    try {
+      if (/[?&]similarDemo=1(&|$)/.test(window.location.search || '')) {
+        if (applySimilar({ groups: SIMILAR_DEMO_GROUPS }, 'demo')) return;
+      }
+    } catch (e) { /* ignore */ }
+
+    try {
+      if (isObj(window.CET4_SIMILAR) && applySimilar(window.CET4_SIMILAR, 'global')) return;
+    } catch (e) { /* ignore */ }
+
+    var proto = '';
+    try { proto = window.location.protocol; } catch (e) { proto = ''; }
+    var mayFetch = proto === 'http:' || proto === 'https:' || SIMILAR_FETCH_ON_FILE;
+    if (!mayFetch || typeof window.fetch !== 'function') return;
+
+    var i = 0;
+    var tryNext = function () {
+      if (i >= SIMILAR_SOURCES.length) return;
+      var src = SIMILAR_SOURCES[i++];
+      window.fetch(src).then(function (res) {
+        if (!res || !res.ok) { tryNext(); return null; }
+        return res.json().then(function (json) {
+          if (!applySimilar(json, src)) tryNext();
+        });
+      }).catch(function () { tryNext(); });
+    };
+    tryNext();
+  }
+
   /* ------------------------------------------------------------------ 绑定 */
 
   function bindEvents() {
@@ -1721,9 +2019,39 @@
       });
     }
     // TASK-020：三个弹层关闭时把胶囊坞按键的激活态撤掉（<dialog> 自带 close 事件）
-    [el.statsDlg, el.exportDlg, el.helpDlg].forEach(function (dlg) {
+    [el.statsDlg, el.exportDlg, el.helpDlg, el.similarDlg].forEach(function (dlg) {
       if (dlg) dlg.addEventListener('close', syncDock);
     });
+
+    // ── TASK-037：相似词目录栏 ──
+    if (el.btnSimilar) el.btnSimilar.addEventListener('click', openSimilarDlg);
+    if (el.simClose) el.simClose.addEventListener('click', closeSimilarDlg);
+    if (el.simBack) el.simBack.addEventListener('click', showSimList);
+    if (el.simTabs) {
+      el.simTabs.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-simtab]');
+        if (!btn || btn.hidden) return;
+        if (SIM.tab === btn.dataset.simtab) return;
+        SIM.tab = btn.dataset.simtab;
+        showSimList();
+      });
+    }
+    if (el.simList) {
+      el.simList.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-simgroup]');
+        if (!btn) return;
+        openSimGroup(Number(btn.dataset.simgroup));
+      });
+    }
+    if (el.similarDlg) {
+      // Esc：对比视图先退回目录（不直接关掉整层），目录视图再按 Esc 才关闭
+      el.similarDlg.addEventListener('cancel', function (e) {
+        if (SIM.view === 'compare') {
+          e.preventDefault();
+          showSimList();
+        }
+      });
+    }
 
     // 卡片点击翻面
     if (el.faceFront) {
@@ -1929,6 +2257,8 @@
       if (el.helpDlg && el.helpDlg.open) return;
       if (el.statsDlg && el.statsDlg.open) return;
       if (el.exportDlg && el.exportDlg.open) return;
+      // TASK-037：相似词弹层打开时同样不吃背词快捷键
+      if (el.similarDlg && el.similarDlg.open) return;
 
       var key = e.key;
       // 拼写模式：字母/数字/方向键都归输入框，只有与拼写无关的全局键保留
@@ -2054,6 +2384,8 @@
     bindEvents();
     renderCountdown();
     renderStats();
+    // TASK-037：相似词数据异步探测（只读）；数据缺失时入口保持隐藏
+    loadSimilar();
     // 二期：按存档里的练习方式启动（刷卡 / 拼写）
     if (isSpell()) {
       if (el.app) el.app.dataset.practice = 'spell';
