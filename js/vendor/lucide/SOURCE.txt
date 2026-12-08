@@ -1,0 +1,17 @@
+来源仓库：https://github.com/lucide-icons/lucide
+取图地址（raw）：https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/<图标名>.svg
+取图时的 main 提交：e284334dbe0a2d4ec1d6656f829b9c86355b9d8a（2026-12-07T14:56:00Z）
+取得日期：2026-12-08
+许可证：ISC，见本目录 LICENSE（含 Feather 衍生图标的 MIT 声明）
+
+本项目用到的图标（官方现行名 / 已弃用旧名）：
+  统计  chart-column          （旧名 bar-chart-3）
+  设置  settings
+  导出  download
+  主题  sun / moon            （随主题态切换：浅色显 sun、深色显 moon）
+  说明  circle-question-mark  （旧名 help-circle、circle-help，均为已弃用别名）
+
+用法：仅把上述图标的 SVG 路径数据内联进 index.html（viewBox 0 0 24 24、fill:none、
+stroke:currentColor、stroke-linecap/linejoin:round），stroke-width 按工单口径取 1.5
+（官方文件为 2），路径数据一字未改。本目录下的 *.svg 为取图时的官方原始文件留档，
+运行时页面不加载它们。无 CDN、无字体文件、无外网请求。
