@@ -118,6 +118,22 @@
           <span><i class="dot dot--fuzzy"></i>模糊 <b id="cFuzzy">0</b></span>
           <span><i class="dot dot--unknown"></i>忘了 <b id="cUnknown">0</b></span>
         </div>
+        <!-- TASK-029：双配额今日进度「新词 x/配额 · 复习 y/配额」+ 总进度（两配额之和）。
+             数字全部由 ui.js 从设置值与 engine 统计写入，这里不写死任何数字。
+             与电脑端同一套 DOM（沿 TASK-017 抽屉结构，手机端不另起一套）。 -->
+        <div class="quota-progress" id="quotaProgress">
+          <div class="quota-progress__row">
+            <span class="quota-progress__name">新词</span>
+            <span class="quota-progress__bar"><i class="quota-progress__fill quota-progress__fill--new" id="quotaNewFill"></i></span>
+            <b class="quota-progress__num quota-progress__num--new" id="quotaNewNum">—</b>
+          </div>
+          <div class="quota-progress__row">
+            <span class="quota-progress__name">复习</span>
+            <span class="quota-progress__bar"><i class="quota-progress__fill quota-progress__fill--review" id="quotaReviewFill"></i></span>
+            <b class="quota-progress__num quota-progress__num--review" id="quotaReviewNum">—</b>
+          </div>
+          <p class="quota-progress__total" id="quotaTotal">总进度 —</p>
+        </div>
       </section>
 
       <section class="stat stat--compact stat--stats">
@@ -137,10 +153,8 @@
           <span>今日用时</span>
           <strong id="todayTime">0 分钟</strong>
         </div>
-        <div class="kv kv--plan">
-          <span>今日计划</span>
-          <strong id="dailyPlan">—</strong>
-        </div>
+        <!-- TASK-029：原「今日计划」（D1–D5 阶梯表）展示退役，
+             当日计划只由「每日配额」两档设置决定，避免两套当日计划并存（RESULT-027 §6.1）。 -->
       </section>
 
       <!-- TASK-017：手机端「更多统计」入口，保住二期细化统计（打卡 / 热力图 / 顽固词）在手机上也够得着 -->
@@ -166,11 +180,57 @@
           <button type="button" data-mode="weak" class="seg__btn">弱词专练</button>
         </div>
 
-        <h2 class="stat__title">每日目标</h2>
-        <div class="seg seg--small" id="segGoal">
+        <!-- TASK-029：原「每日目标」三档已由下方「每日配额」替换，界面不再显示、不可点按。
+             控件保留在 DOM 里但 hidden，理由：settings.goal 按经理裁定「保留过渡、不删」，
+             且 tools/browser-test.js（不在本单可改范围）仍按 #segGoal / data-goal 做 TASK-025
+             设置保存回归断言。是否连同断言一起删除，请经理裁定（见回执 §请示）。 -->
+        <div class="seg seg--small" id="segGoal" hidden>
           <button type="button" data-goal="60" class="seg__btn">60</button>
           <button type="button" data-goal="120" class="seg__btn is-active">120</button>
           <button type="button" data-goal="200" class="seg__btn">200</button>
+        </div>
+
+        <!-- TASK-029：双配额设置（每日新词量 / 每日复习量）+「冲刺 / 长期」预设 + 新词顺序。
+             设置键名与取值一律按 RESULT-026-Codex.md 终版清单：
+             settings.dailyNewLimit / dailyReviewLimit / newWordOrder（frequency|random）/
+             preset（sprint|longTerm）/ packPresets；接口 quotaSettings(state,cfg)、setPreset(state,preset,packId,cfg)。
+             范围与步长按经理裁定：新词 0–300 步长 5、复习 0–500 步长 10。
+             新词顺序开关两档都显示（冲刺与长期均显示）。 -->
+        <div class="quota" id="quotaSettings">
+          <h2 class="stat__title">每日配额</h2>
+          <div class="quota__row">
+            <span class="quota__label">每日新词量</span>
+            <div class="quota__stepper">
+              <button type="button" class="quota__btn" id="quotaNewDec" aria-label="减少每日新词量">−</button>
+              <input class="quota__input quota__input--new" id="quotaNewInput" type="number" inputmode="numeric"
+                     min="0" max="300" step="5" autocomplete="off" aria-label="每日新词量" placeholder="—">
+              <button type="button" class="quota__btn" id="quotaNewInc" aria-label="增加每日新词量">+</button>
+            </div>
+          </div>
+          <div class="quota__row">
+            <span class="quota__label">每日复习量</span>
+            <div class="quota__stepper">
+              <button type="button" class="quota__btn" id="quotaReviewDec" aria-label="减少每日复习量">−</button>
+              <input class="quota__input quota__input--review" id="quotaReviewInput" type="number" inputmode="numeric"
+                     min="0" max="500" step="10" autocomplete="off" aria-label="每日复习量" placeholder="—">
+              <button type="button" class="quota__btn" id="quotaReviewInc" aria-label="增加每日复习量">+</button>
+            </div>
+          </div>
+          <p class="quota__hint">新词与复习各自计数；到期词不足时由另一侧补位，改配额只重排当天未出的部分。</p>
+
+          <h2 class="stat__title">预设</h2>
+          <div class="seg seg--small quota__preset" id="segPreset">
+            <button type="button" data-preset="sprint" class="seg__btn">冲刺</button>
+            <button type="button" data-preset="longTerm" class="seg__btn">长期</button>
+          </div>
+          <p class="quota__hint">冲刺档间隔收紧、长期档间隔放开；切档只改参数，不动已学数据，也不覆盖已设配额。</p>
+
+          <h2 class="stat__title">新词顺序</h2>
+          <div class="seg seg--small quota__order" id="segNewOrder">
+            <button type="button" data-order="frequency" class="seg__btn">词频优先</button>
+            <button type="button" data-order="random" class="seg__btn">随机</button>
+          </div>
+          <p class="quota__hint">词频优先按真题词频从高到低出新词；随机则不按词频排序。</p>
         </div>
 
         <label class="switch">
@@ -335,11 +395,11 @@
       </dl>
       <div class="dlg__notes">
         <h3>抽词逻辑</h3>
-        <p>默认加权随机：句频打底 <code>1/(1+freq/100)</code>，标记倍数「认识 ×0.3 / 新词 ×1.0 / 模糊 ×2.0 / 忘了 ×4.0」，再叠加抽次冷却（1 抽内不连抽）。标「忘了」的词会在 3–5 抽内强制复现；模糊词的 8–12 抽复现到期必现；连续模糊 2 次进弱词池，连续认识 3 次且间隔够长才出池。全部数值写在 <code>js/config.js</code> 的 <code>WEIGHTS</code> 对象里（按 GLM 算法审定表落）。</p>
+        <p>双配额通道：新词通道与复习通道按各自剩余配额平滑交错出词。新词在板块内按真题词频从高到低（可在「新词顺序」里改成随机）；复习按逾期程度（已过时间 ÷ 间隔）优先。标「忘了」的词在会话内复现，标「模糊」的词按复现票回访；同一词当天最多出现 3 次，标「认识」当天毕业。全部数值写在 <code>js/config.js</code> 与 <code>js/engine.js</code> 里，界面不写死任何数字。</p>
         <h3>拼写模式（二期）</h3>
         <p>看中文释义拼英文，逐字母即时着色。拼错按上面同一套标记口径记「忘了」（进弱词池、走强制复现），<strong>不自创任何权重数值</strong>；拼对的词记「认识」。拼错词的再出现由引擎队列决定（3–5 抽内必现），出现后必须继续拼写、拼对才放行；差 1 个字母先提示「接近了」，第二次才判错。手机键盘已关闭自动大写 / 自动纠错 / 拼写检查，确认键可直接提交。</p>
         <h3>5 天冲刺</h3>
-        <p>每日新词/复习上限按 D1–D5 配比显示在左侧「今日计划」；复习超上限后复习词权重自动减半，保证新词摄入。</p>
+        <p>每日新词量与每日复习量在左侧「每日配额」里各自设置，出词按两通道剩余配额交错；到期词不足复习量时由新词补位，超出部分在当前预设的间隔上限内顺延。倒计时只标冲刺窗口，不再另给当日计划。</p>
         <h3>进度</h3>
         <p>标记记录、今日统计、设置都保存在浏览器 localStorage（键 <code id="dlgKey">cet4-v2::state::v1</code>），断网、关页面都不丢。清站点数据会清空进度。数据结构带版本号 <code>v</code>，二期新增字段走迁移逻辑，一期存档无损升级。进度按词库包分键存放（当前包 <code>cet4</code> 沿用上面的键；后续词库包用 <code>…::pack:&lt;包 id&gt;</code>）。存档异常时不会覆盖原档，原串会先备份到 <code>&lt;键&gt;_bak</code>。</p>
         <div class="dlg__danger">
