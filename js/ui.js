@@ -799,6 +799,8 @@
     var meta = byWord[w];
     if (!meta) return;
 
+    stopAudio();   // TASK-042：换卡（含「返回上一词」）时停掉上一段发音，不串音
+
     if (el.word) el.word.textContent = meta.word;
     if (el.ipaUk) el.ipaUk.textContent = meta.uk || '—';
     if (el.ipaUs) el.ipaUs.textContent = meta.us || '—';
@@ -822,6 +824,7 @@
   }
 
   function showEmpty(isWeak) {
+    stopAudio();   // TASK-042：进入空态（无卡可出）时停掉正在播的发音
     if (el.cardWrap) el.cardWrap.hidden = true;
     if (el.actions) el.actions.hidden = true;
     if (el.chips) el.chips.hidden = true;
@@ -1036,7 +1039,7 @@
     if (flipped) {
       if (!state.settings.showMeaning) setConcealed(true);
       else setConcealed(false);
-      if (state.settings.autoSpeak) speakWord(current, state.settings.accent);
+      if (state.settings.autoSpeak) playWordAudio(current, state.settings.accent);
     } else {
       setConcealed(false);
     }
@@ -1082,6 +1085,72 @@
     } catch (e) {
       toast('朗读失败（浏览器未提供英文语音）');
     }
+  }
+
+  /* ------------------------------------------------------------------ MP3 点播（TASK-042） */
+
+  /**
+   * 素材：TASK-015 的 3232 段发音，已落位到 audio/uk/<词>.mp3 与 audio/us/<词>.mp3
+   * （素材文件名原样，全小写、无空格 / 连字符，1616 词 × 2）。
+   *
+   * 口径：
+   *   - 懒加载：启动时不创建、不预加载任何音频；只有点播时才设 src 发请求，首屏体积与加载速度不回退；
+   *   - 同词重复点按可重播；切卡 / 再次点播时先停掉上一段（音频与 TTS 都停），不串音；
+   *   - 文件缺失或加载失败 → 回退到原有 TTS（speakWord），不静默无声、不弹窗、不抛错。
+   */
+  var AUDIO_BASE = { uk: 'audio/uk/', us: 'audio/us/' };
+  var audioEl = null;          // 单例 <audio>，首次点播时才创建
+  var audioToken = 0;          // 每次点播 / 停止 +1，用来丢弃过期的回调
+  var audioKey = '';           // 当前已装载的 "accent/word"，同词重播不用重新请求
+
+  function stopAudio() {
+    audioToken++;
+    if (audioEl) {
+      try { audioEl.pause(); } catch (e) { /* ignore */ }
+      try { audioEl.currentTime = 0; } catch (e) { /* ignore */ }
+    }
+    try {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    } catch (e) { /* ignore */ }
+  }
+
+  function audioUrl(word, accent) {
+    return (AUDIO_BASE[accent] ? AUDIO_BASE[accent] : AUDIO_BASE.uk) + word + '.mp3';
+  }
+
+  function playWordAudio(word, accent) {
+    if (!word) return;
+    if (typeof window.Audio !== 'function') { speakWord(word, accent); return; }
+    stopAudio();
+    var token = audioToken;      // stopAudio 已 +1，这里取新令牌
+    var settled = false;
+    function fallback() {
+      if (settled || token !== audioToken) return;   // 已被更新的一次点播 / 切卡作废
+      settled = true;
+      speakWord(word, accent);
+    }
+    if (!audioEl) {
+      audioEl = new window.Audio();
+      audioEl.preload = 'none';   // 不预加载
+    }
+    var a = audioEl;
+    a.onerror = fallback;
+    var key = (accent === 'us' ? 'us' : 'uk') + '/' + word;
+    var p;
+    try {
+      if (audioKey === key && a.readyState >= 2) {
+        a.currentTime = 0;        // 同词重播：直接回到开头，不再发请求
+        p = a.play();
+      } else {
+        audioKey = key;
+        a.src = audioUrl(word, accent);
+        p = a.play();
+      }
+    } catch (e) {
+      fallback();
+      return;
+    }
+    if (p && typeof p.catch === 'function') p.catch(fallback);
   }
 
   /* ------------------------------------------------------------------ 设置 */
@@ -1398,6 +1467,7 @@
   function applyPractice(p) {
     var mode = p === 'spell' ? 'spell' : 'card';
     state.ext.ui.practice = mode;
+    stopAudio();   // TASK-042：切换练习方式时停掉正在播的发音
     if (el.app) el.app.dataset.practice = mode;
     if (el.segPractice) {
       Array.prototype.forEach.call(el.segPractice.querySelectorAll('[data-practice]'), function (b) {
@@ -2181,11 +2251,11 @@
       });
     }
 
-    // 朗读
+    // 朗读（TASK-042：改为点播 audio/uk|us/<当前卡词>.mp3，失败回退 TTS）
     if (el.speakTop) {
       el.speakTop.addEventListener('click', function (e) {
         e.stopPropagation();
-        speakWord(current, 'uk');
+        playWordAudio(current, 'uk');
       });
     }
     if (el.ipaRow) {
@@ -2193,7 +2263,7 @@
         var btn = e.target.closest('[data-accent]');
         if (!btn) return;
         e.stopPropagation();
-        speakWord(current, btn.dataset.accent);
+        playWordAudio(current, btn.dataset.accent);
       });
     }
 
@@ -2393,17 +2463,17 @@
       }
       if (key === 's' || key === 'S') {
         e.preventDefault();
-        speakWord(current, 'uk');
+        playWordAudio(current, 'uk');
         return;
       }
       if (key === 'u' || key === 'U') {
         e.preventDefault();
-        speakWord(current, 'uk');
+        playWordAudio(current, 'uk');
         return;
       }
       if (key === 'm' || key === 'M') {
         e.preventDefault();
-        speakWord(current, 'us');
+        playWordAudio(current, 'us');
         return;
       }
       if (key === 'v' || key === 'V') {
