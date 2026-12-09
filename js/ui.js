@@ -821,6 +821,7 @@
     renderChips(w);
     resetFlip();
     playEnter();
+    schedulePrefetchAudio(w);   // TASK-043：出词即预取 UK+US（低优先级、异步，不阻塞绘制与翻卡动画）
   }
 
   function showEmpty(isWeak) {
@@ -1151,6 +1152,69 @@
       return;
     }
     if (p && typeof p.catch === 'function') p.catch(fallback);
+  }
+
+  /* ------------------------------------------------------------------ 出词即预取（TASK-043，方案 A） */
+
+  /**
+   * 卡片渲染出新词后，以**低优先级**把该词的 UK、US 两个 MP3 预取进浏览器 HTTP 缓存，
+   * 用户点击发音时直接命中缓存。**不创建 `<audio>` 元素**（TASK-042「点击前 DOM 零音频元素」不变）。
+   *
+   * 口径（经理裁定）：
+   *   - 只预取**当前卡词**，不预取「下一个词」；
+   *   - 同一词 + 口音本次会话只预取一次（Set，上限 500 条，超限整体清空，不做 LRU）；
+   *   - `navigator.connection.saveData === true`（省流模式）跳过预取，点播照常走原逻辑；
+   *   - 只在 http(s) 下预取：file:// 没有 HTTP 缓存，且 fetch 本地文件会被浏览器拒绝并打控制台错误；
+   *   - 预取失败一律静默（catch），不影响点播、不影响失败回退 TTS。
+   */
+  var PREFETCH_LIMIT = 500;
+  var prefetchedKeys = new Set();
+
+  function canPrefetchAudio() {
+    if (typeof window.fetch !== 'function') return false;
+    var proto = '';
+    try { proto = window.location.protocol; } catch (e) { proto = ''; }
+    if (proto !== 'http:' && proto !== 'https:') return false;
+    try {
+      var conn = navigator.connection;
+      if (conn && conn.saveData === true) return false;   // 省流模式：跳过预取
+    } catch (e) { /* 读不到就按可预取处理 */ }
+    return true;
+  }
+
+  function prefetchWordAudio(word) {
+    if (!word || !canPrefetchAudio()) return 0;
+    var todo = [];
+    ['uk', 'us'].forEach(function (accent) {
+      var key = accent + '/' + word;
+      if (prefetchedKeys.has(key)) return;
+      todo.push({ key: key, url: audioUrl(word, accent) });
+    });
+    if (!todo.length) return 0;
+    if (prefetchedKeys.size + todo.length > PREFETCH_LIMIT) prefetchedKeys.clear();   // 超限整体清空
+    todo.forEach(function (item) {
+      prefetchedKeys.add(item.key);
+      try {
+        window.fetch(item.url, { priority: 'low' }).then(function (res) {
+          // 读掉 body：确保整个文件下完并写进 HTTP 缓存；内容不保留
+          return res && typeof res.arrayBuffer === 'function' ? res.arrayBuffer() : null;
+        }).catch(function () { /* 预取失败静默：点播仍按原逻辑请求，失败再回退 TTS */ });
+      } catch (e) { /* ignore */ }
+    });
+    return todo.length;
+  }
+
+  /** 渲染完成后异步触发（requestIdleCallback / setTimeout 0），绝不阻塞卡片绘制与翻卡动画 */
+  function schedulePrefetchAudio(word) {
+    if (!word) return;
+    var run = function () { prefetchWordAudio(word); };
+    try {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(run, { timeout: 1000 });
+        return;
+      }
+    } catch (e) { /* ignore */ }
+    window.setTimeout(run, 0);
   }
 
   /* ------------------------------------------------------------------ 设置 */
